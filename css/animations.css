@@ -57,28 +57,41 @@ html.dark .glass-nav {
 }
 
 /* ─────────────────────────────────────────────────────────────────────
-   3. TACTILE HOVER PHYSICS (Listing Cards)
+   3. TACTILE HOVER PHYSICS (Listing Cards — GPU-safe for mobile/tablet)
    ───────────────────────────────────────────────────────────────────── */
+html, body {
+  overflow-x: clip;
+  -webkit-tap-highlight-color: transparent;
+}
+button, a, select, input, [role="button"] {
+  touch-action: manipulation;
+}
 .listing-card-physics {
-  transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.3s ease;
-  will-change: transform, box-shadow;
+  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.25s ease;
 }
 
-.listing-card-physics:hover {
-  transform: translateY(-6px) scale(1.01);
-  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
-}
-
-html.dark .listing-card-physics:hover {
-  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.4), 0 10px 10px -5px rgba(0, 0, 0, 0.2);
+@media (hover: hover) {
+  .listing-card-physics:hover {
+    transform: translateY(-6px) scale(1.01);
+    box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+  }
+  html.dark .listing-card-physics:hover {
+    box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.4), 0 10px 10px -5px rgba(0, 0, 0, 0.2);
+  }
+  .listing-card-physics:hover .listing-img-zoom {
+    transform: scale(1.08);
+  }
 }
 
 .listing-img-zoom {
   transition: transform 0.6s cubic-bezier(0.25, 1, 0.5, 1);
 }
 
-.listing-card-physics:hover .listing-img-zoom {
-  transform: scale(1.08);
+@media (prefers-reduced-motion: reduce) {
+  .listing-card-physics, .listing-img-zoom, .reveal-hidden {
+    transition: none !important;
+    animation: none !important;
+  }
 }
 
 /* Tactile button press */

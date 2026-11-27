@@ -48,16 +48,20 @@
     #zai-fab { position:fixed; bottom:24px; right:24px; z-index:9999; width:56px; height:56px;
       border-radius:50%; background:linear-gradient(135deg,#7C3AED,#4F46E5); border:none; cursor:pointer;
       box-shadow:0 4px 20px rgba(124,58,237,.5); display:flex; align-items:center; justify-content:center;
-      font-size:24px; transition:transform .2s; color:#fff; }
+      font-size:24px; transition:transform .2s; color:#fff; touch-action:manipulation; }
     #zai-fab:hover { transform:scale(1.1); }
     #zai-fab .zai-badge { position:absolute; top:-4px; right:-4px; background:#ef4444; color:#fff;
       border-radius:50%; width:18px; height:18px; font-size:11px; display:flex; align-items:center;
       justify-content:center; font-weight:700; display:none; }
     #zai-panel { position:fixed; bottom:92px; right:24px; z-index:9998; width:380px; max-width:calc(100vw - 32px);
-      height:560px; max-height:calc(100vh - 120px); background:#fff; border-radius:20px;
+      height:560px; max-height:calc(100dvh - 120px); background:#fff; border-radius:20px;
       box-shadow:0 20px 60px rgba(0,0,0,.2); display:flex; flex-direction:column; overflow:hidden;
       transform:scale(0) translateY(20px); transform-origin:bottom right; opacity:0;
       transition:transform .25s cubic-bezier(.34,1.56,.64,1), opacity .2s; }
+    @media (max-width: 767px) {
+      #zai-fab { bottom:76px; right:16px; width:50px; height:50px; font-size:22px; }
+      #zai-panel { bottom:136px; right:16px; width:calc(100vw - 32px); height:460px; max-height:calc(100dvh - 156px); }
+    }
     #zai-panel.open { transform:scale(1) translateY(0); opacity:1; }
     @media (prefers-color-scheme:dark) {
       #zai-panel { background:#1e1b2e; color:#e2e8f0; }
