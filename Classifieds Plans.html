@@ -202,6 +202,22 @@
         <div id="businessPlansGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
           <!-- Rendered by JS -->
         </div>
+
+        <!-- Buyer Lead Unlock & Pay-Per-Lead Info -->
+        <div class="mt-12 bg-gradient-to-r from-indigo-600 via-purple-600 to-blue-600 rounded-3xl p-6 md:p-8 text-white shadow-xl flex flex-col md:flex-row items-center justify-between gap-6">
+          <div class="space-y-2 text-center md:text-left">
+            <span class="inline-flex items-center gap-1.5 bg-white/20 px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider">
+              <span class="material-symbols-outlined text-[15px]">bolt</span> Buyer Demand Lead Access
+            </span>
+            <h3 class="text-2xl font-black">Unlock Verified Buyer Phone &amp; Chat for ₹19/lead</h3>
+            <p class="text-sm text-white/90 max-w-2xl">
+              Connect directly with high-intent buyers on the <strong>Wanted Board</strong>. One ₹19 unlock permanently reveals the buyer's phone number, WhatsApp, and direct chat (capped at 10 sellers/request to prevent spam). <strong>Starter (2), Growth (5), Business (15), and Pro (Unlimited)</strong> plans include FREE monthly lead unlocks!
+            </p>
+          </div>
+          <a href="wanted.html" class="shrink-0 bg-white text-indigo-700 hover:bg-gray-100 font-black px-6 py-3.5 rounded-2xl shadow-lg transition-transform hover:scale-105 text-sm flex items-center gap-2">
+            <span class="material-symbols-outlined text-[20px]">person_search</span> Browse Buyer Requests
+          </a>
+        </div>
       </div>
     </section>
 
@@ -542,6 +558,8 @@
       div.className = 'plan-card bg-white dark:bg-card-dark rounded-2xl p-6 border-2 border-gray-100 dark:border-gray-800 cursor-pointer relative overflow-hidden fade-in';
       if (featured) div.className += ' border-primary shadow-xl';
 
+      const defaultLeadMap = { starter: 2, growth: 5, business: 15, pro: 9999 };
+      const leadCredits = plan.leadCredits !== undefined ? plan.leadCredits : (defaultLeadMap[plan.id] || 0);
       div.innerHTML = `
         ${featured ? `<div class="absolute top-0 right-0 bg-primary text-white text-xs font-black px-3 py-1 rounded-bl-xl">⭐ MOST POPULAR</div>` : ''}
         <div class="flex items-start justify-between mb-4">
@@ -558,14 +576,18 @@
             : `<span class="text-gray-400 text-lg">₹</span><span class="text-4xl font-black text-gray-900 dark:text-white">${plan.price}</span>`
           }
         </div>
-        <div class="flex gap-3 text-sm mb-5">
+        <div class="flex gap-2 text-sm mb-5">
           <div class="flex-1 bg-gray-50 dark:bg-gray-800 rounded-lg p-2 text-center">
             <p class="font-black text-primary text-lg">${plan.ads}</p>
-            <p class="text-xs text-gray-500">${plan.ads === 1 ? 'Ad' : 'Ads'}</p>
+            <p class="text-[11px] text-gray-500">${plan.ads === 1 ? 'Ad' : 'Ads'}</p>
           </div>
           <div class="flex-1 bg-gray-50 dark:bg-gray-800 rounded-lg p-2 text-center">
             <p class="font-black text-secondary text-lg">${plan.days}</p>
-            <p class="text-xs text-gray-500">Days</p>
+            <p class="text-[11px] text-gray-500">Days</p>
+          </div>
+          <div class="flex-1 bg-purple-50 dark:bg-purple-900/20 rounded-lg p-2 text-center">
+            <p class="font-black text-purple-600 dark:text-purple-400 text-lg">${plan.id === 'pro' ? '∞' : leadCredits}</p>
+            <p class="text-[11px] text-purple-600 dark:text-purple-400 font-bold">Lead Unlocks</p>
           </div>
         </div>
         <button class="select-btn w-full py-3 rounded-xl border-2 border-gray-200 dark:border-gray-700 font-bold text-gray-700 dark:text-gray-300 hover:border-primary hover:text-primary transition-all text-sm"

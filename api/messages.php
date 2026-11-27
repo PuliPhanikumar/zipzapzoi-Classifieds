@@ -168,6 +168,23 @@ function sendMessage(array $user): void {
     if (!$recipient) jsonError('Recipient not found.', 404);
 
     $listingId = !empty($b['listing_id']) && (int)$b['listing_id'] > 0 ? (int)$b['listing_id'] : null;
+    $wantedId  = !empty($b['wanted_id'])  && (int)$b['wanted_id']  > 0 ? (int)$b['wanted_id']  : null;
+
+    // Server-side ₹19 Lead Unlock Gate when initiating chat from a Wanted Request
+    if ($wantedId) {
+        try {
+            $wChk = $db->prepare("SELECT user_id FROM wanted_ads WHERE id = ?");
+            $wChk->execute([$wantedId]);
+            $wOwner = (int)$wChk->fetchColumn();
+            if ($wOwner && $wOwner !== (int)$user['id'] && !in_array($user['role'] ?? '', ['admin', 'super_admin'])) {
+                $uChk = $db->prepare("SELECT id FROM wanted_unlocks WHERE wanted_id = ? AND seller_id = ?");
+                $uChk->execute([$wantedId, (int)$user['id']]);
+                if (!$uChk->fetch()) {
+                    jsonError('Unlock this buyer request (₹19) to reveal contact & chat with the buyer.', 402);
+                }
+            }
+        } catch (\Throwable $e) {}
+    }
 
     $db->prepare(
         'INSERT INTO messages (from_user_id, to_user_id, listing_id, subject, body, media_url)

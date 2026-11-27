@@ -310,14 +310,14 @@ window.addEventListener('storage', (e) => {
 
   // Default plan definitions — overridable by admin via zzz_plan_config
   const DEFAULT_PLANS = [
-    { id: 'new_user_free', name: 'New User Free',  price: 0,   ads: 6,   days: 30, tag: 'First Month Only', tagColor: 'bg-green-500',  icon: 'celebration',   desc: 'Post 6 ads absolutely FREE for your first month.' },
-    { id: 'monthly_free',  name: 'Monthly Free',   price: 0,   ads: 1,   days: 30, tag: 'Always Free',      tagColor: 'bg-blue-500',   icon: 'refresh',       desc: 'Every user gets 1 free ad per month, always.' },
-    { id: 'extra_ad',      name: 'Extra Ad',       price: 19,  ads: 1,   days: 30, tag: 'Best Value',       tagColor: 'bg-orange-400', icon: 'add_circle',    desc: 'Need more visibility? Post extra ads for just ₹19.' },
-    { id: 'renewal',       name: 'Renewal',        price: 16,  ads: 1,   days: 30, tag: 'Renewal',          tagColor: 'bg-purple-500', icon: 'autorenew',     desc: 'Renew your expired ad for only ₹16.' },
-    { id: 'starter',       name: 'Starter Pack',   price: 149, ads: 10,  days: 30, tag: 'Popular',          tagColor: 'bg-teal-500',   icon: 'rocket_launch', desc: 'Perfect for small sellers. 10 ads for 30 days.' },
-    { id: 'growth',        name: 'Growth Pack',    price: 299, ads: 25,  days: 45, tag: 'Most Popular',     tagColor: 'bg-primary',    icon: 'trending_up',   desc: 'Grow your business. 25 ads, 45 days validity.' },
-    { id: 'business',      name: 'Business Pack',  price: 599, ads: 50,  days: 60, tag: 'Business',         tagColor: 'bg-indigo-600', icon: 'business_center', desc: 'Perfect for dealers & resellers. 50 ads, 60 days.' },
-    { id: 'pro',           name: 'Pro Pack',       price: 999, ads: 100, days: 90, tag: 'Pro',              tagColor: 'bg-yellow-600', icon: 'workspace_premium', desc: 'Maximum power. 100 ads with 90-day validity.' },
+    { id: 'new_user_free', name: 'New User Free',  price: 0,   ads: 6,   days: 30, leadCredits: 0,    tag: 'First Month Only', tagColor: 'bg-green-500',  icon: 'celebration',   desc: 'Post 6 ads absolutely FREE for your first month. Unlock buyer leads at ₹19/lead.' },
+    { id: 'monthly_free',  name: 'Monthly Free',   price: 0,   ads: 1,   days: 30, leadCredits: 0,    tag: 'Always Free',      tagColor: 'bg-blue-500',   icon: 'refresh',       desc: 'Every user gets 1 free ad per month, always. Unlock buyer leads at ₹19/lead.' },
+    { id: 'extra_ad',      name: 'Extra Ad',       price: 19,  ads: 1,   days: 30, leadCredits: 0,    tag: 'Best Value',       tagColor: 'bg-orange-400', icon: 'add_circle',    desc: 'Need more visibility? Post extra ads for just ₹19.' },
+    { id: 'renewal',       name: 'Renewal',        price: 16,  ads: 1,   days: 30, leadCredits: 0,    tag: 'Renewal',          tagColor: 'bg-purple-500', icon: 'autorenew',     desc: 'Renew your expired ad for only ₹16.' },
+    { id: 'starter',       name: 'Starter Pack',   price: 149, ads: 10,  days: 30, leadCredits: 2,    tag: 'Popular',          tagColor: 'bg-teal-500',   icon: 'rocket_launch', desc: '10 ads (₹14.9/ad) + 2 FREE Buyer Lead Unlocks (worth ₹38).' },
+    { id: 'growth',        name: 'Growth Pack',    price: 299, ads: 25,  days: 45, leadCredits: 5,    tag: 'Most Popular',     tagColor: 'bg-primary',    icon: 'trending_up',   desc: '25 ads (₹11.9/ad) + 5 FREE Buyer Lead Unlocks (worth ₹95).' },
+    { id: 'business',      name: 'Business Pack',  price: 599, ads: 50,  days: 60, leadCredits: 15,   tag: 'Business',         tagColor: 'bg-indigo-600', icon: 'business_center', desc: '50 ads (₹11.9/ad) + 15 FREE Buyer Lead Unlocks (worth ₹285).' },
+    { id: 'pro',           name: 'Pro Pack',       price: 999, ads: 100, days: 90, leadCredits: 9999, tag: 'Pro',              tagColor: 'bg-yellow-600', icon: 'workspace_premium', desc: '100 ads (₹9.9/ad) + UNLIMITED Buyer Lead Unlocks & VIP support.' },
   ];
 
   // Get plans (admin can override via zzz_plan_config)

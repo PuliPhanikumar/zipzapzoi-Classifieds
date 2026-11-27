@@ -5,6 +5,7 @@
   <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
   <title>Wanted Ad Detail — ZipZapZoi</title>
   <script src="https://cdn.tailwindcss.com?plugins=forms"></script>
+  <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
   <link href="https://fonts.googleapis.com/css2?family=Spline+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet"/>
   <link href="https://fonts.googleapis.com/icon?family=Material+Symbols+Outlined" rel="stylesheet"/>
   <script>
@@ -152,17 +153,37 @@
                         <img id="buyerAvatar" class="w-full h-full object-cover hidden">
                     </div>
                     <h4 class="font-bold text-lg" id="buyerName">Buyer Name</h4>
-                    <p class="text-xs text-gray-500 dark:text-gray-400 font-bold uppercase tracking-wider mb-6">Looking to buy</p>
+                    <p class="text-xs text-gray-500 dark:text-gray-400 font-bold uppercase tracking-wider mb-3">Looking to buy</p>
+
+                    <div id="slotsBadge" class="inline-flex items-center gap-1.5 text-[11px] font-black px-3 py-1 rounded-full bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 mb-4">
+                        <span class="material-symbols-outlined text-[14px]">verified_user</span>
+                        <span id="slotsText">Loading slots...</span>
+                    </div>
+
+                    <div id="lockedContactBox" class="mb-4 p-3 rounded-xl bg-gray-100/80 dark:bg-gray-800/80 border border-dashed border-gray-300 dark:border-gray-700 text-xs text-gray-600 dark:text-gray-300 font-bold">
+                        <div class="flex items-center justify-center gap-1.5 mb-1">
+                            <span class="material-symbols-outlined text-[16px] text-primary">lock</span>
+                            <span id="maskedPhoneText">••••••••••</span>
+                        </div>
+                        <p class="text-[11px] font-medium text-gray-500 dark:text-gray-400">One-time ₹19 unlock reveals phone, WhatsApp &amp; direct chat</p>
+                    </div>
                     
-                    <button onclick="contactBuyer()" id="contactBtn" class="w-full bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-black py-3 rounded-xl shadow-lg hover:shadow-xl hover:scale-[1.02] transition-all flex items-center justify-center gap-2">
-                        <span class="material-symbols-outlined">handshake</span> I Have This!
+                    <button onclick="contactBuyer()" id="contactBtn" class="w-full bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-black py-3 px-4 rounded-xl shadow-lg hover:shadow-xl hover:scale-[1.02] transition-all flex items-center justify-center gap-2 text-sm">
+                        <span class="material-symbols-outlined text-[18px]">lock_open</span>
+                        <span id="contactBtnText">Unlock Contact &amp; Chat — ₹19</span>
                     </button>
+                    <a href="Classifieds Plans.html" id="planUpsellLink" class="block mt-2.5 text-[11px] font-bold text-primary hover:underline">
+                        Have a Starter/Pro Plan? Free unlocks included &rarr;
+                    </a>
                     
-                    <div id="contactInfo" class="hidden mt-4 pt-4 border-t border-gray-200 dark:border-gray-700">
+                    <div id="contactInfo" class="hidden mt-4 pt-4 border-t border-gray-200 dark:border-gray-700 space-y-2.5">
                         <a href="#" id="buyerPhoneLink" class="flex items-center justify-center gap-2 text-gray-800 dark:text-white font-bold bg-gray-100 dark:bg-gray-800 py-3 rounded-xl hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors">
                             <span class="material-symbols-outlined text-green-500">call</span>
                             <span id="buyerPhoneText">Phone Number</span>
                         </a>
+                        <button onclick="startChat()" id="chatBuyerBtn" class="w-full flex items-center justify-center gap-2 bg-primary hover:bg-emerald-600 text-white font-black py-3 rounded-xl shadow transition-all text-sm">
+                            <span class="material-symbols-outlined text-[18px]">chat</span> Chat with Buyer
+                        </button>
                     </div>
                 </div>
             </div>
@@ -190,8 +211,13 @@
           return;
       }
 
+      function getAuthHeaders(extra = {}) {
+          const token = localStorage.getItem('zipzapzoi_token') || localStorage.getItem('zzz_token') || sessionStorage.getItem('zipzapzoi_token') || '';
+          return token ? { ...extra, 'Authorization': 'Bearer ' + token } : { ...extra };
+      }
+
       try {
-          const res = await fetch('/api/wanted.php?id=' + id, { credentials: 'include' }).then(r=>r.json());
+          const res = await fetch('/api/wanted.php?id=' + id, { credentials: 'include', headers: getAuthHeaders() }).then(r=>r.json());
           const ads = res.success && res.data ? (Array.isArray(res.data) ? res.data : (res.data.wanted_ads || [])) : [];
           if (ads.length === 0) {
               showToast('Ad not found', 'error');
@@ -215,7 +241,9 @@
         const max = Number(currentAd.budget_max).toLocaleString();
         document.getElementById('detailBudget').textContent = (currentAd.budget_max > 0) ? `₹${min} - ₹${max}` : `₹${min}`;
         
-        document.getElementById('detailLocation').textContent = currentAd.location_city ? `${currentAd.location_city}, ${currentAd.location_state}` : (currentAd.location_state || 'Any Location');
+        const city  = (currentAd.location_city  && currentAd.location_city  !== 'null') ? currentAd.location_city.trim()  : '';
+        const state = (currentAd.location_state && currentAd.location_state !== 'null') ? currentAd.location_state.trim() : '';
+        document.getElementById('detailLocation').textContent = [city, state].filter(Boolean).join(', ') || 'Any Location';
         document.getElementById('detailTime').textContent = new Date(currentAd.created_at).toLocaleDateString('en-IN', {day:'numeric', month:'short', year:'numeric'});
         
         document.getElementById('detailDesc').textContent = currentAd.description || 'No description provided.';
@@ -225,6 +253,32 @@
             document.getElementById('buyerAvatarIcon').classList.add('hidden');
             document.getElementById('buyerAvatar').src = currentAd.buyer_avatar;
             document.getElementById('buyerAvatar').classList.remove('hidden');
+        }
+
+        // Update Lead Unlock & Slots UI
+        const slotsLeft = currentAd.slots_left ?? 10;
+        const maxSlots  = currentAd.max_unlocks ?? 10;
+        document.getElementById('slotsText').textContent = `${slotsLeft} of ${maxSlots} seller slots left`;
+
+        if (currentAd.is_unlocked) {
+            revealUnlockedUI(currentAd.buyer_phone);
+        } else {
+            document.getElementById('maskedPhoneText').textContent = currentAd.phone_masked || '••••••••••';
+            const btn = document.getElementById('contactBtn');
+            const btnText = document.getElementById('contactBtnText');
+            if (slotsLeft <= 0) {
+                btn.disabled = true;
+                btn.classList.add('opacity-50', 'cursor-not-allowed');
+                btnText.textContent = 'All Seller Slots Claimed';
+            } else if (currentAd.viewer_has_pro) {
+                btnText.textContent = 'Unlock Free (Pro Plan)';
+                document.getElementById('planUpsellLink').classList.add('hidden');
+            } else if ((currentAd.viewer_lead_credits || 0) > 0) {
+                btnText.textContent = `Unlock Free (${currentAd.viewer_lead_credits} Plan Credits left)`;
+                document.getElementById('planUpsellLink').classList.add('hidden');
+            } else {
+                btnText.textContent = `Unlock Contact & Chat — ₹${currentAd.unlock_price || 19}`;
+            }
         }
 
         // Render Dynamic Specs
@@ -245,29 +299,131 @@
         }
     }
 
+    function revealUnlockedUI(phone) {
+        document.getElementById('contactBtn')?.classList.add('hidden');
+        document.getElementById('lockedContactBox')?.classList.add('hidden');
+        document.getElementById('planUpsellLink')?.classList.add('hidden');
+        document.getElementById('contactInfo')?.classList.remove('hidden');
+        const p = phone || 'Not provided';
+        document.getElementById('buyerPhoneText').textContent = p;
+        if (p !== 'Not provided') {
+            document.getElementById('buyerPhoneLink').href = `tel:${p}`;
+        }
+    }
+
+    async function completeUnlock(payload) {
+        const res = await fetch('/api/wanted.php?action=unlock', {
+            method: 'POST',
+            credentials: 'include',
+            headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify(payload)
+        }).then(r => r.json());
+        if (!res.success) {
+            throw new Error(res.error || 'Could not unlock buyer contact.');
+        }
+        currentAd.is_unlocked = true;
+        currentAd.buyer_phone = res.data.buyer_phone;
+        if (typeof res.data.slots_left === 'number') {
+            currentAd.slots_left = res.data.slots_left;
+            document.getElementById('slotsText').textContent = `${res.data.slots_left} of ${currentAd.max_unlocks || 10} seller slots left`;
+        }
+        revealUnlockedUI(res.data.buyer_phone);
+        showToast(res.data.message || 'Buyer contact & chat unlocked!', 'success');
+    }
+
     async function contactBuyer() {
         if (!currentUser) {
             window.location.href = `Login Page.html?redirect=${encodeURIComponent('Wanted Detail.html?id=' + currentAd.id)}`;
             return;
         }
-        
+        if (currentAd.is_unlocked) {
+            revealUnlockedUI(currentAd.buyer_phone);
+            return;
+        }
+
         const btn = document.getElementById('contactBtn');
-        const originalHTML = btn.innerHTML;
-        btn.innerHTML = '<span class="animate-spin material-symbols-outlined">refresh</span> Contacting...';
+        const btnText = document.getElementById('contactBtnText');
+        const origLabel = btnText.textContent;
         btn.disabled = true;
-        
-        // Simulate network delay for contact reveal
-        await new Promise(r => setTimeout(r, 800));
-        
-        btn.classList.add('hidden');
-        btn.innerHTML = originalHTML;
-        btn.disabled = false;
-        
-        document.getElementById('contactInfo').classList.remove('hidden');
-        const p = currentAd.buyer_phone || 'Not provided';
-        document.getElementById('buyerPhoneText').textContent = p;
-        if(p !== 'Not provided') {
-            document.getElementById('buyerPhoneLink').href = `tel:${p}`;
+
+        try {
+            // 1. Free unlock if user has Pro plan or Plan Lead Credits
+            if (currentAd.viewer_has_pro || (currentAd.viewer_lead_credits || 0) > 0) {
+                btnText.textContent = 'Unlocking with Plan Credit...';
+                await completeUnlock({ wanted_id: currentAd.id, use_plan_credit: true });
+                return;
+            }
+
+            // 2. Otherwise create ₹19 Razorpay order
+            btnText.textContent = 'Preparing ₹19 Checkout...';
+            const unlockPrice = currentAd.unlock_price || 19;
+            const orderRes = await fetch('/api/create_order.php', {
+                method: 'POST',
+                credentials: 'include',
+                headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+                body: JSON.stringify({
+                    amount: unlockPrice * 100,
+                    currency: 'INR',
+                    action: 'wanted_unlock',
+                    plan_id: 'lead_unlock',
+                    plan_name: `Buyer Lead Unlock #${currentAd.id}`,
+                    listing_id: currentAd.id
+                })
+            }).then(r => r.json());
+
+            if (!orderRes.success || !orderRes.data?.order_id) {
+                throw new Error(orderRes.error || 'Could not initiate payment.');
+            }
+            if (typeof Razorpay === 'undefined') {
+                throw new Error('Payment gateway failed to load. Please refresh.');
+            }
+
+            const options = {
+                key: orderRes.data.razorpay_key,
+                amount: unlockPrice * 100,
+                currency: 'INR',
+                name: 'ZipZapZoi Classifieds',
+                description: `Unlock Buyer Contact — ${currentAd.title}`,
+                order_id: orderRes.data.order_id,
+                prefill: {
+                    name: currentUser.name || '',
+                    email: currentUser.email || '',
+                    contact: currentUser.phone || ''
+                },
+                theme: { color: '#019863' },
+                handler: async function(response) {
+                    try {
+                        btnText.textContent = 'Verifying Payment...';
+                        await completeUnlock({
+                            wanted_id: currentAd.id,
+                            razorpay_payment_id: response.razorpay_payment_id,
+                            razorpay_order_id: response.razorpay_order_id,
+                            razorpay_signature: response.razorpay_signature
+                        });
+                    } catch (err) {
+                        showToast(err.message || 'Verification failed.', 'error');
+                        btn.disabled = false;
+                        btnText.textContent = origLabel;
+                    }
+                },
+                modal: {
+                    ondismiss: function() {
+                        btn.disabled = false;
+                        btnText.textContent = origLabel;
+                    }
+                }
+            };
+            const rzp = new Razorpay(options);
+            rzp.on('payment.failed', function(r) {
+                showToast(r.error?.description || 'Payment failed.', 'error');
+                btn.disabled = false;
+                btnText.textContent = origLabel;
+            });
+            rzp.open();
+        } catch (e) {
+            showToast(e.message || 'Network error. Please try again.', 'error');
+            btn.disabled = false;
+            btnText.textContent = origLabel;
         }
     }
   </script>
@@ -297,7 +453,15 @@
         <span class="text-[10px] font-bold">Profile</span>
       </a>
     </nav>
-<script>function startChat(){ window.location.href="Inbox.html"; }</script>
+<script>
+function startChat(){
+  if (!currentAd || !currentAd.is_unlocked) {
+    contactBuyer();
+    return;
+  }
+  window.location.href = `Inbox.html?with=${encodeURIComponent(currentAd.user_id)}&name=${encodeURIComponent(currentAd.buyer_name || 'Buyer')}`;
+}
+</script>
 <script src="js/zoi-ai-widget.js" defer></script>
 </body>
 </html>

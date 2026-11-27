@@ -192,6 +192,27 @@ try {
     ");
     $updates['user_reports'] = "Verified user_reports table";
 
+    // 6e-2. Ensure wanted_unlocks table & user_quotas.lead_credits column exist
+    $db->exec("
+        CREATE TABLE IF NOT EXISTS wanted_unlocks (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            wanted_id INT UNSIGNED NOT NULL,
+            seller_id INT UNSIGNED NOT NULL,
+            payment_id VARCHAR(100) DEFAULT NULL,
+            order_id VARCHAR(100) DEFAULT NULL,
+            amount DECIMAL(10,2) DEFAULT 19.00,
+            unlock_method ENUM('razorpay','plan_credit','pro_unlimited') DEFAULT 'razorpay',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE KEY uniq_wanted_seller (wanted_id, seller_id),
+            INDEX idx_wu_wanted (wanted_id),
+            INDEX idx_wu_seller (seller_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    ");
+    try {
+        $db->exec("ALTER TABLE user_quotas ADD COLUMN lead_credits INT NOT NULL DEFAULT 0");
+    } catch (\Throwable $e) {}
+    $updates['wanted_unlocks'] = "Verified wanted_unlocks table & user_quotas.lead_credits";
+
     // 6f. Ensure default plan_config in system_settings if empty
     $currPlans = $db->query("SELECT setting_value FROM system_settings WHERE setting_key = 'plan_config'")->fetchColumn();
     if (empty($currPlans) || $currPlans === 'null') {

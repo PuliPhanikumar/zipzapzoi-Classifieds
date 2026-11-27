@@ -6,6 +6,9 @@
  * DELETE /api/wanted.php?id= -> Delete a wanted ad
  */
 require_once __DIR__ . '/config.php';
+if (file_exists(__DIR__ . '/fcm_helper.php')) {
+    require_once __DIR__ . '/fcm_helper.php';
+}
 
 try { getDB()->exec("ALTER TABLE users ADD COLUMN trusted_seller TINYINT(1) NOT NULL DEFAULT 0"); } catch(Exception $e) {}
 
@@ -35,10 +38,56 @@ try {
     $db->exec("ALTER TABLE wanted_ads ADD COLUMN dynamic_data JSON DEFAULT NULL");
 } catch (Exception $e) { /* Ignore */ }
 
+try {
+    getDB()->exec("CREATE TABLE IF NOT EXISTS wanted_unlocks (
+        id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        wanted_id INT UNSIGNED NOT NULL,
+        seller_id INT UNSIGNED NOT NULL,
+        payment_id VARCHAR(100) DEFAULT NULL,
+        order_id VARCHAR(100) DEFAULT NULL,
+        amount DECIMAL(10,2) DEFAULT 19.00,
+        unlock_method ENUM('razorpay','plan_credit','pro_unlimited') DEFAULT 'razorpay',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE KEY uniq_wanted_seller (wanted_id, seller_id),
+        INDEX idx_wu_wanted (wanted_id),
+        INDEX idx_wu_seller (seller_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;");
+} catch (\Throwable $e) {}
+
+const WANTED_UNLOCK_PRICE = 19;
+const WANTED_MAX_UNLOCKS  = 10;
+
+function maskPhoneNumber(?string $phone): ?string {
+    $clean = preg_replace('/\D+/', '', (string)$phone);
+    if (strlen($clean) < 6) return null;
+    return substr($clean, 0, 2) . str_repeat('•', max(4, strlen($clean) - 4)) . substr($clean, -2);
+}
+
 $method = $_SERVER['REQUEST_METHOD'];
+$action = $_GET['action'] ?? '';
 
 if ($method === 'GET') {
     $db = getDB();
+    $viewer = getCurrentUser();
+    $viewerId = $viewer ? (int)$viewer['id'] : 0;
+    $viewerIsAdmin = $viewer && in_array($viewer['role'] ?? '', ['admin', 'super_admin']);
+
+    // Check viewer lead credits / Pro status
+    $viewerLeadCredits = 0;
+    $viewerHasPro = false;
+    if ($viewerId) {
+        try {
+            $qStmt = $db->prepare("SELECT plan_id, lead_credits, expires_at FROM user_quotas WHERE user_id = ?");
+            $qStmt->execute([$viewerId]);
+            $qRow = $qStmt->fetch();
+            if ($qRow) {
+                $notExpired = empty($qRow['expires_at']) || strtotime($qRow['expires_at']) > time();
+                $viewerHasPro = ($qRow['plan_id'] === 'pro' && $notExpired);
+                $viewerLeadCredits = $viewerHasPro ? 9999 : max(0, (int)($qRow['lead_credits'] ?? 0));
+            }
+        } catch (\Throwable $e) {}
+    }
+
     $where = ["w.status = 'active'"];
     $params = [];
     
@@ -80,14 +129,174 @@ if ($method === 'GET') {
     $stmt->bindValue($idx++, $offset, PDO::PARAM_INT);
     $stmt->execute();
     $rows = $stmt->fetchAll();
-    
-    // Formatting
-    foreach ($rows as &$row) {
-        $row['budget_min'] = (float)$row['budget_min'];
-        $row['budget_max'] = (float)$row['budget_max'];
+
+    // Fetch unlock counts & viewer unlock status in batch
+    $unlockCounts = [];
+    $viewerUnlockedMap = [];
+    if (!empty($rows)) {
+        $ids = array_map(fn($r) => (int)$r['id'], $rows);
+        $in  = implode(',', array_fill(0, count($ids), '?'));
+        try {
+            $cStmt = $db->prepare("SELECT wanted_id, COUNT(*) AS cnt FROM wanted_unlocks WHERE wanted_id IN ($in) GROUP BY wanted_id");
+            $cStmt->execute($ids);
+            foreach ($cStmt->fetchAll() as $cr) {
+                $unlockCounts[(int)$cr['wanted_id']] = (int)$cr['cnt'];
+            }
+            if ($viewerId) {
+                $uStmt = $db->prepare("SELECT wanted_id FROM wanted_unlocks WHERE seller_id = ? AND wanted_id IN ($in)");
+                $uStmt->execute(array_merge([$viewerId], $ids));
+                foreach ($uStmt->fetchAll(PDO::FETCH_COLUMN) as $wid) {
+                    $viewerUnlockedMap[(int)$wid] = true;
+                }
+            }
+        } catch (\Throwable $e) {}
     }
     
+    // Formatting + Server-side Contact Masking
+    foreach ($rows as &$row) {
+        $wid = (int)$row['id'];
+        $row['id']            = $wid;
+        $row['user_id']       = (int)$row['user_id'];
+        $row['budget_min']    = (float)$row['budget_min'];
+        $row['budget_max']    = (float)$row['budget_max'];
+        $row['budget']        = (float)$row['budget_max'];
+        $row['is_active']     = ($row['status'] === 'active');
+        $row['buyer_avatar']  = toAbsoluteUrl($row['buyer_avatar'] ?? null);
+
+        $isOwner    = ($viewerId && $viewerId === $row['user_id']);
+        $isUnlocked = $isOwner || $viewerIsAdmin || !empty($viewerUnlockedMap[$wid]);
+        $unlockCnt  = $unlockCounts[$wid] ?? 0;
+
+        $row['is_unlocked']         = $isUnlocked;
+        $row['unlock_price']        = WANTED_UNLOCK_PRICE;
+        $row['unlocks_count']       = $unlockCnt;
+        $row['max_unlocks']         = WANTED_MAX_UNLOCKS;
+        $row['slots_left']          = max(0, WANTED_MAX_UNLOCKS - $unlockCnt);
+        $row['phone_masked']        = maskPhoneNumber($row['buyer_phone'] ?? null);
+        $row['viewer_lead_credits'] = $viewerLeadCredits;
+        $row['viewer_has_pro']      = $viewerHasPro;
+
+        if (!$isUnlocked) {
+            $row['buyer_phone'] = null; // Zero-bypass: never leak real phone before ₹19 unlock
+        }
+    }
+    unset($row);
+    
     jsonOk($rows);
+} elseif ($method === 'POST' && $action === 'unlock') {
+    $user = requireAuth();
+    $sellerId = (int)$user['id'];
+    $b = getBody();
+    $wantedId = (int)($b['wanted_id'] ?? 0);
+    if (!$wantedId) jsonError('wanted_id is required.');
+
+    $db = getDB();
+    $wStmt = $db->prepare("SELECT w.*, u.name as buyer_name, u.phone as buyer_phone, u.fcm_token as buyer_fcm FROM wanted_ads w JOIN users u ON u.id = w.user_id WHERE w.id = ? AND w.status = 'active'");
+    $wStmt->execute([$wantedId]);
+    $wanted = $wStmt->fetch();
+    if (!$wanted) jsonError('Wanted request not found or no longer active.', 404);
+
+    if ((int)$wanted['user_id'] === $sellerId) {
+        jsonOk([
+            'is_unlocked' => true,
+            'wanted_id'   => $wantedId,
+            'buyer_phone' => $wanted['buyer_phone'],
+            'buyer_name'  => $wanted['buyer_name'],
+            'message'     => 'Own request'
+        ]);
+    }
+
+    // Idempotent check: already unlocked by this seller
+    $exStmt = $db->prepare("SELECT id FROM wanted_unlocks WHERE wanted_id = ? AND seller_id = ?");
+    $exStmt->execute([$wantedId, $sellerId]);
+    if ($exStmt->fetch()) {
+        $cntStmt = $db->prepare("SELECT COUNT(*) FROM wanted_unlocks WHERE wanted_id = ?");
+        $cntStmt->execute([$wantedId]);
+        $cnt = (int)$cntStmt->fetchColumn();
+        jsonOk([
+            'is_unlocked' => true,
+            'wanted_id'   => $wantedId,
+            'buyer_phone' => $wanted['buyer_phone'],
+            'buyer_name'  => $wanted['buyer_name'],
+            'slots_left'  => max(0, WANTED_MAX_UNLOCKS - $cnt),
+            'message'     => 'Already unlocked.'
+        ]);
+    }
+
+    // Anti-spam lead cap check
+    $cntStmt = $db->prepare("SELECT COUNT(*) FROM wanted_unlocks WHERE wanted_id = ?");
+    $cntStmt->execute([$wantedId]);
+    $currentUnlocks = (int)$cntStmt->fetchColumn();
+    if ($currentUnlocks >= WANTED_MAX_UNLOCKS) {
+        jsonError('All ' . WANTED_MAX_UNLOCKS . ' seller slots for this buyer request have been claimed.', 409);
+    }
+
+    $rzpPaymentId = clean($b['razorpay_payment_id'] ?? '');
+    $rzpOrderId   = clean($b['razorpay_order_id']   ?? '');
+    $rzpSignature = clean($b['razorpay_signature']  ?? '');
+    $usePlanCredit = !empty($b['use_plan_credit']);
+
+    $unlockMethod = 'razorpay';
+    $paidAmount   = (float)WANTED_UNLOCK_PRICE;
+
+    if ($usePlanCredit && !$rzpPaymentId) {
+        $qStmt = $db->prepare("SELECT plan_id, lead_credits, expires_at FROM user_quotas WHERE user_id = ?");
+        $qStmt->execute([$sellerId]);
+        $qRow = $qStmt->fetch();
+        $notExpired = $qRow && (empty($qRow['expires_at']) || strtotime($qRow['expires_at']) > time());
+        $isPro = $qRow && $qRow['plan_id'] === 'pro' && $notExpired;
+        $credits = $qRow ? (int)($qRow['lead_credits'] ?? 0) : 0;
+
+        if ($isPro) {
+            $unlockMethod = 'pro_unlimited';
+            $paidAmount   = 0.0;
+        } elseif ($credits > 0) {
+            $db->prepare("UPDATE user_quotas SET lead_credits = GREATEST(0, lead_credits - 1) WHERE user_id = ? AND lead_credits > 0")->execute([$sellerId]);
+            $unlockMethod = 'plan_credit';
+            $paidAmount   = 0.0;
+        } else {
+            jsonError('No lead credits remaining. Please pay ₹' . WANTED_UNLOCK_PRICE . ' or upgrade your plan.', 402);
+        }
+    } else {
+        if (!$rzpPaymentId || !$rzpOrderId || !$rzpSignature) {
+            jsonError('Razorpay payment verification details are required.', 402);
+        }
+        if (!verifyRazorpaySignature($rzpOrderId, $rzpPaymentId, $rzpSignature)) {
+            jsonError('Payment verification failed. Invalid Razorpay signature.', 400);
+        }
+        // Record ₹19 transaction in transactions table for admin revenue & user history
+        try {
+            $db->prepare(
+                "INSERT INTO transactions (user_id, plan_id, plan_name, amount, razorpay_payment_id, razorpay_order_id, status, payment_method)
+                 VALUES (?, 'lead_unlock', ?, ?, ?, ?, 'success', 'razorpay')"
+            )->execute([$sellerId, 'Buyer Lead Unlock #' . $wantedId, $paidAmount, $rzpPaymentId, $rzpOrderId]);
+        } catch (\Throwable $e) {}
+    }
+
+    $db->prepare(
+        "INSERT INTO wanted_unlocks (wanted_id, seller_id, payment_id, order_id, amount, unlock_method)
+         VALUES (?, ?, ?, ?, ?, ?)"
+    )->execute([$wantedId, $sellerId, $rzpPaymentId ?: null, $rzpOrderId ?: null, $paidAmount, $unlockMethod]);
+
+    // Notify buyer that a verified seller unlocked their request
+    $sellerName = $user['name'] ?: 'A seller';
+    try {
+        $db->prepare("INSERT INTO user_notifications (user_id, type, title, message, link) VALUES (?, 'wanted_unlock', ?, ?, ?)")
+           ->execute([(int)$wanted['user_id'], 'Seller Matched Your Request! 🎯', "$sellerName unlocked your request \"{$wanted['title']}\" and may reach out shortly.", 'Wanted Detail.html?id=' . $wantedId]);
+        if (!empty($wanted['buyer_fcm'])) {
+            sendFcmPush($wanted['buyer_fcm'], 'Seller Matched Your Request! 🎯', "$sellerName is interested in \"{$wanted['title']}\".", ['type' => 'wanted_unlock', 'wanted_id' => (string)$wantedId]);
+        }
+    } catch (\Throwable $e) {}
+
+    jsonOk([
+        'is_unlocked' => true,
+        'wanted_id'   => $wantedId,
+        'buyer_phone' => $wanted['buyer_phone'],
+        'buyer_name'  => $wanted['buyer_name'],
+        'slots_left'  => max(0, WANTED_MAX_UNLOCKS - ($currentUnlocks + 1)),
+        'unlock_method' => $unlockMethod,
+        'message'     => 'Contact & chat unlocked successfully!'
+    ]);
 } elseif ($method === 'POST') {
     $user = requireAuth();
     $body = getBody();
