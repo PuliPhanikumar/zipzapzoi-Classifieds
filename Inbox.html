@@ -753,6 +753,17 @@
 
     // â”€â”€â”€ 6. CHAT INTENT â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     function checkChatIntent() {
+      const urlParams = new URLSearchParams(window.location.search);
+      const urlWith = parseInt(urlParams.get('with') || urlParams.get('partnerId') || '0', 10);
+      if (urlWith > 0) {
+        const urlName = urlParams.get('name') || 'User';
+        const urlListingId = parseInt(urlParams.get('listing_id') || '0', 10);
+        const existing = allThreads.find(t =>
+          t.other_user_id == urlWith && (!urlListingId || String(t.listing_id||0) === String(urlListingId)));
+        if (existing) openThread(urlWith, existing.listing_id || urlListingId, existing.other_user_name || urlName);
+        else          startNewChatUI(urlWith, urlListingId, urlName, '');
+        return;
+      }
       const raw = sessionStorage.getItem('zzz_chat_intent') || localStorage.getItem('zzz_chat_intent');
       if (!raw) return;
       sessionStorage.removeItem('zzz_chat_intent');
