@@ -788,12 +788,22 @@
         const data = await res.json();
         const list = document.getElementById('notifList');
         if (data.data && data.data.notifications.length > 0) {
-           list.innerHTML = data.data.notifications.map(n => `
-             <a href="${n.link || '#'}" class="block p-4 border-b border-gray-50 dark:border-gray-800/50 hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors ${n.is_read == 0 ? 'bg-primary/5 dark:bg-primary/5' : ''}">
+           list.innerHTML = data.data.notifications.map(n => {
+             let href = n.link || '#';
+             if (href.startsWith('chat/')) {
+               const parts = href.split('/');
+               href = 'Inbox.html?with=' + encodeURIComponent(parts[1] || '') + (parts[2] ? '&name=' + encodeURIComponent(parts[2]) : '');
+             } else if (href === 'support') {
+               href = 'Feedback.html';
+             } else if (href.startsWith('profile/')) {
+               href = 'profile.html?id=' + encodeURIComponent(href.split('/')[1] || '');
+             }
+             return `
+             <a href="${href}" class="block p-4 border-b border-gray-50 dark:border-gray-800/50 hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors ${n.is_read == 0 ? 'bg-primary/5 dark:bg-primary/5' : ''}">
                 <p class="text-sm font-bold text-gray-900 dark:text-white mb-1">${n.title}</p>
                 <p class="text-xs text-gray-500 dark:text-gray-400">${n.message}</p>
-             </a>
-           `).join('');
+             </a>`;
+           }).join('');
         } else {
            list.innerHTML = `<div class="p-8 text-center text-gray-400 font-bold text-sm">No new notifications</div>`;
         }
