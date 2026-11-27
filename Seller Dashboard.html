@@ -1401,7 +1401,7 @@
         try {
             const res = await fetch('/api/wanted.php?user_id=' + userId, { credentials: 'include', headers: getAuthHeaders() }).then(r=>r.json());
             const list = document.getElementById('wantedList');
-            const ads = res.data && res.data.wanted_ads ? res.data.wanted_ads : [];
+            const ads = Array.isArray(res.data) ? res.data : (res.data && res.data.wanted_ads ? res.data.wanted_ads : []);
             if (ads.length === 0) {
                 list.innerHTML = `
                    <div class="text-center py-10 bg-white dark:bg-card-dark rounded-2xl border-2 border-dashed border-gray-200 dark:border-gray-700">

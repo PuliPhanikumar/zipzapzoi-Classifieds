@@ -1411,7 +1411,7 @@
       try {
          const matchRes = await fetch(`/api/wanted.php?category=${encodeURIComponent(payload.category)}`, { credentials: 'include' });
          const matchData = await matchRes.json();
-         const matches = matchData.data && matchData.data.wanted_ads ? matchData.data.wanted_ads : [];
+         const matches = Array.isArray(matchData.data) ? matchData.data : (matchData.data && matchData.data.wanted_ads ? matchData.data.wanted_ads : []);
          if (matches.length > 0) {
             document.getElementById('algorithmicMatchCount').textContent = matches.length;
             document.getElementById('algorithmicMatchBox').classList.remove('hidden');

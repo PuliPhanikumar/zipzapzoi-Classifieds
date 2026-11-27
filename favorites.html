@@ -7,21 +7,6 @@
     } else {
         document.documentElement.classList.remove('dark');
     }
-  
-    function togglePriceDropAlert(listingId, btn) {
-        fetch('/api/alerts.php', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            credentials: 'include',
-            body: JSON.stringify({ listing_id: listingId, type: 'price_drop' })
-        }).then(r => r.json()).then(d => {
-            if(d.success) {
-                btn.classList.toggle('text-blue-500');
-                showToast('Price drop alert toggled!');
-            }
-        });
-    }
-    
 </script>
     <meta charset="utf-8"/>
     <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
@@ -34,22 +19,7 @@
   <meta name="robots" content="index, follow"/>
   <link rel="canonical" href="https://zipzapzoi.com/favorites.html"/>
     <title>ZipZapZoi - My Favorites</title>
-    <script src="https://cdn.tailwindcss.com">
-    function togglePriceDropAlert(listingId, btn) {
-        fetch('/api/alerts.php', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            credentials: 'include',
-            body: JSON.stringify({ listing_id: listingId, type: 'price_drop' })
-        }).then(r => r.json()).then(d => {
-            if(d.success) {
-                btn.classList.toggle('text-blue-500');
-                showToast('Price drop alert toggled!');
-            }
-        });
-    }
-    
-</script>
+    <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://fonts.googleapis.com/css2?family=Spline+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet"/>
     <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" rel="stylesheet"/>
     <script>
@@ -76,7 +46,7 @@
     function togglePriceDropAlert(listingId, btn) {
         fetch('/api/alerts.php', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
             credentials: 'include',
             body: JSON.stringify({ listing_id: listingId, type: 'price_drop' })
         }).then(r => r.json()).then(d => {
@@ -208,7 +178,7 @@
     function togglePriceDropAlert(listingId, btn) {
         fetch('/api/alerts.php', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
             credentials: 'include',
             body: JSON.stringify({ listing_id: listingId, type: 'price_drop' })
         }).then(r => r.json()).then(d => {
@@ -224,7 +194,7 @@
     function togglePriceDropAlert(listingId, btn) {
         fetch('/api/alerts.php', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
             credentials: 'include',
             body: JSON.stringify({ listing_id: listingId, type: 'price_drop' })
         }).then(r => r.json()).then(d => {
@@ -403,7 +373,7 @@
     function togglePriceDropAlert(listingId, btn) {
         fetch('/api/alerts.php', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
             credentials: 'include',
             body: JSON.stringify({ listing_id: listingId, type: 'price_drop' })
         }).then(r => r.json()).then(d => {

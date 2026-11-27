@@ -835,7 +835,7 @@
 
           // Non-blocking favourite state — uses ids_only fast path (single DB query)
           if (currentUser) {
-            fetch('/api/favorites.php?ids_only=1', { credentials: 'include' })
+            fetch('/api/favorites.php?ids_only=1', { credentials: 'include', headers: getAuthHeaders() })
               .then(r => r.json())
               .then(d => {
                 if (d.success && Array.isArray(d.data)) {
@@ -1295,7 +1295,7 @@
         }
         try {
           const res  = await fetch('/api/favorites.php?action=toggle', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+            method: 'POST', headers: getAuthHeaders({ 'Content-Type': 'application/json' }), credentials: 'include',
             body: JSON.stringify({ listing_id: currentListing.id }),
           });
           const data = await res.json();
@@ -1360,7 +1360,7 @@
         try {
           const res  = await fetch('/api/reports.php', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
             credentials: 'include',
             body: JSON.stringify({ listing_id: currentListing.id, reason })
           });

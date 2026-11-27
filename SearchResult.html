@@ -337,7 +337,7 @@
 
         // Pre-fetch fav IDs so heart buttons show correct state
         try {
-          const favRes = await fetch('/api/favorites.php?ids_only=1', { credentials: 'include' });
+          const favRes = await fetch('/api/favorites.php?ids_only=1', { credentials: 'include', headers: authHeaders });
           const favData = await favRes.json();
           if (favData.success && Array.isArray(favData.data)) {
             favIds = new Set(favData.data.map(String));
@@ -557,10 +557,8 @@
           return;
         }
 
-          const favs = [...favIds];  // pre-fetched from /api/favorites.php on page load
-
           const htmlCards = filtered.map((l, i) => {
-            const isFav = favs.includes(l.id);
+            const isFav = favIds.has(String(l.id));
             const img   = l.images?.[0] || l.image || 'https://via.placeholder.com/400x300?text=No+Image';
             return `
               <div class="card-3d bg-white dark:bg-card-dark rounded-3xl overflow-hidden border border-gray-100 dark:border-gray-800 cursor-pointer relative group opacity-0 animate-pop"
@@ -614,17 +612,21 @@
           window.location.href = `Login Page.html?redirect=${encodeURIComponent('SearchResult.html?q=' + currentQuery)}`;
           return;
         }
+        const token = localStorage.getItem('zipzapzoi_token') || localStorage.getItem('zzz_token') || sessionStorage.getItem('zipzapzoi_token') || '';
+        const headers = { 'Content-Type': 'application/json' };
+        if (token) headers['Authorization'] = 'Bearer ' + token;
         try {
           const res  = await fetch('/api/favorites.php?action=toggle', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers,
             credentials: 'include',
-            body: JSON.stringify({ listing_id: id })
+            body: JSON.stringify({ listing_id: parseInt(id, 10) })
           });
           const data = await res.json();
           if (data.success) {
-            const isFav = data.data && data.data.action === 'added';
-            isFav ? btn.classList.add('active') : btn.classList.remove('active');
+            const isFav = !!(data.data && (data.data.is_favorited ?? (data.data.action === 'added')));
+            if (isFav) { btn.classList.add('active'); favIds.add(String(id)); }
+            else { btn.classList.remove('active'); favIds.delete(String(id)); }
           }
         } catch(e) {
           console.error('Fav toggle error:', e);

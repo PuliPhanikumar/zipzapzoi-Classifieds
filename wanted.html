@@ -632,9 +632,12 @@
         btn.disabled = true;
 
         try {
+            const token = localStorage.getItem('zipzapzoi_token') || localStorage.getItem('zzz_token') || sessionStorage.getItem('zipzapzoi_token') || '';
+            const headers = {'Content-Type': 'application/json'};
+            if (token) headers['Authorization'] = 'Bearer ' + token;
             const res = await fetch('/api/wanted.php', {
                 method: 'POST',
-                headers: {'Content-Type': 'application/json'},
+                headers,
                 credentials: 'include',
                 body: JSON.stringify(payload)
             }).then(r=>r.json());

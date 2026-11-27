@@ -458,7 +458,7 @@
               <button onclick="openAlertModal()" class="text-xs font-black text-white bg-primary hover:bg-green-700 px-3 py-1.5 rounded-lg transition-all shadow-md flex items-center gap-1 active:scale-95">
                 <span class="material-symbols-outlined text-[16px]">notifications_active</span> Set Alert
               </button>
-              <select id="sortFilter" onchange="renderGrid()" class="bg-transparent text-sm font-bold text-gray-600 dark:text-gray-300 border-none focus:ring-0 cursor-pointer">
+              <select id="sortFilter" onchange="onSortDropdownChange(this.value)" class="bg-transparent text-sm font-bold text-gray-600 dark:text-gray-300 border-none focus:ring-0 cursor-pointer">
                 <option value="newest">Newest First</option>
                 <option value="trending">🔥 Trending</option>
                 <option value="for_you">✨ For You</option>
@@ -556,6 +556,7 @@
 
       <script src="js/schema.js"></script>
       <script src="js/utils.js"></script>
+      <script src="js/api.js"></script>
       <script>
       // =====================================
       // UTILITY: XSS-safe HTML escape
@@ -696,6 +697,10 @@
           const data = await res.json();
           if (data.success && Array.isArray(data.data)) {
             favIds = new Set(data.data.map(String));
+            document.querySelectorAll('.fav-btn[data-listing-id]').forEach(btn => {
+              if (favIds.has(String(btn.dataset.listingId))) btn.classList.add('active');
+              else btn.classList.remove('active');
+            });
           }
         } catch(e) { /* silently ignore — hearts just show unfilled */ }
       }
@@ -773,7 +778,7 @@
         // Logged-in users: fetch from server history API
         if (currentUser) {
           try {
-            const res = await fetch('/api/history.php?limit=10', { credentials: 'include' });
+            const res = await fetch('/api/history.php?limit=10', { credentials: 'include', headers: getAuthHeaders() });
             const data = await res.json();
             const recents = data.success && Array.isArray(data.data) ? data.data : [];
             if (recents.length === 0) { container.classList.add('hidden'); return; }
@@ -812,7 +817,7 @@
 
       function clearRecentViews() {
         localStorage.removeItem('zzz_recents');
-        if (currentUser) fetch('/api/history.php', { method: 'DELETE', credentials: 'include' }).catch(()=>{});
+        if (currentUser) fetch('/api/history.php', { method: 'DELETE', credentials: 'include', headers: getAuthHeaders() }).catch(()=>{});
         renderRecentViews();
       }
 
@@ -862,7 +867,7 @@
       async function renderGrid(append = false) {
         const grid = document.getElementById('listingsGrid');
 
-        const sort = document.getElementById('sortFilter')?.value || currentSort || 'newest';
+        const sort = currentSort || document.getElementById('sortFilter')?.value || 'newest';
 
         if (!append) { currentPage = 1; }
         
@@ -994,10 +999,8 @@
             return;
           }
 
-          const favs = [...favIds];  // populated from /api/favorites.php on page load
-
           const htmlCards = filtered.map((l, index) => {
-            const isFav = favs.includes(l.id);
+            const isFav = favIds.has(String(l.id));
             const timeDelay = index * 0.05; // Cascade animation
 
             return `
@@ -1024,7 +1027,7 @@
                   ${(l.views > 50) ? `<div class="absolute bottom-3 right-3 bg-orange-500 text-white text-[10px] font-black px-2 py-0.5 rounded-full card-image-wrap flex items-center gap-0.5">🔥 Hot</div>` : ''}
 
                   <!-- Favorite Button -->
-                  <button onclick="event.stopPropagation(); toggleFav('${l.id}', this)" class="fav-btn absolute top-4 right-4 w-10 h-10 rounded-full flex items-center justify-center card-image-wrap ${isFav ? 'active' : ''}">
+                  <button onclick="event.stopPropagation(); toggleFav('${l.id}', this)" data-listing-id="${l.id}" class="fav-btn absolute top-4 right-4 w-10 h-10 rounded-full flex items-center justify-center card-image-wrap ${isFav ? 'active' : ''}">
                     <span class="material-symbols-outlined text-xl">favorite</span>
                   </button>
                 </div>
@@ -1120,17 +1123,34 @@
       function setSort(sort, btn) {
         currentSort = sort;
         document.querySelectorAll('.sort-pill').forEach(p => p.classList.remove('active'));
-        btn.classList.add('active');
+        if (btn) btn.classList.add('active');
+        const dd = document.getElementById('sortFilter');
+        if (dd && Array.from(dd.options).some(o => o.value === sort)) {
+          dd.value = sort;
+        }
         if (sort === 'near_me') {
           if (navigator.geolocation) {
             navigator.geolocation.getCurrentPosition(pos => {
+              window.currentLat = pos.coords.latitude;
+              window.currentLng = pos.coords.longitude;
               document.getElementById('searchLoc').value = 'Near Me';
               renderGrid();
             }, () => renderGrid());
+          } else {
+            renderGrid();
           }
         } else {
           renderGrid();
         }
+      }
+
+      function onSortDropdownChange(sort) {
+        currentSort = sort;
+        document.querySelectorAll('.sort-pill').forEach(p => p.classList.remove('active'));
+        const pillMap = { newest: 'sortNewest', trending: 'sortTrending', price_low: 'sortPriceLow', price_high: 'sortPriceHigh' };
+        const pillEl = pillMap[sort] ? document.getElementById(pillMap[sort]) : null;
+        if (pillEl) pillEl.classList.add('active');
+        renderGrid();
       }
 
       // ===== FOR YOU SECTION =====
@@ -1223,7 +1243,7 @@
           const cat = activeCategory === 'All' ? '' : activeCategory;
           const res = await (window.ZZZ && window.ZZZ.api ? window.ZZZ.api.fetch(`/api/wanted.php?category=${encodeURIComponent(cat)}`) : fetch(`/api/wanted.php?category=${encodeURIComponent(cat)}`).then(r => r.json()));
           
-          const ads = res.data && res.data.wanted_ads ? res.data.wanted_ads : [];
+          const ads = Array.isArray(res.data) ? res.data : (res.data && res.data.wanted_ads ? res.data.wanted_ads : []);
           
           if (ads.length === 0) {
             container.parentElement.parentElement.style.display = 'none';
@@ -1343,6 +1363,12 @@
         document.getElementById('searchQuery').value = '';
         document.getElementById('searchLoc').value = '';
         document.getElementById('sortFilter').value = 'newest';
+        currentSort = 'newest';
+        window.currentLat = null;
+        window.currentLng = null;
+        document.querySelectorAll('.sort-pill').forEach(p => p.classList.remove('active'));
+        const newestPill = document.getElementById('sortNewest');
+        if (newestPill) newestPill.classList.add('active');
         activeCategory = 'All';
         document.getElementById('gridTitle').textContent = 'Fresh Recommendations';
         renderCategories();
@@ -1389,25 +1415,37 @@
           return;
         }
         
+        const strId = String(id);
         let isFav = btn.classList.contains('active');
         
         // Optimistic UI update
         if(!isFav) {
           btn.classList.add('active');
+          favIds.add(strId);
         } else {
           btn.classList.remove('active');
+          favIds.delete(strId);
         }
 
         // API call
-        if(window.ZZZ && window.ZZZ.api) {
-          try {
-            await window.ZZZ.api.toggleFavorite(id);
-          } catch(e) {
-            console.error('Fav error:', e);
-            // Revert UI on failure
-            if(!isFav) btn.classList.remove('active');
-            else btn.classList.add('active');
+        try {
+          const res = await fetch('/api/favorites.php?action=toggle', {
+            method: 'POST',
+            credentials: 'include',
+            headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify({ listing_id: parseInt(id, 10) })
+          });
+          const data = await res.json();
+          if (!data.success) throw new Error(data.error || 'Failed to update favorite');
+          if (typeof showToast === 'function') {
+            showToast(!isFav ? 'Saved to Favorites ❤️' : 'Removed from Favorites');
           }
+        } catch(e) {
+          console.error('Fav error:', e);
+          // Revert UI on failure
+          if(!isFav) { btn.classList.remove('active'); favIds.delete(strId); }
+          else { btn.classList.add('active'); favIds.add(strId); }
+          if (typeof showToast === 'function') showToast('Could not update favorite', 'error');
         }
       }
     
@@ -1472,11 +1510,12 @@
       }
       
       try {
-        const res = await (window.ZZZ && window.ZZZ.api ? window.ZZZ.api.post('/api/alerts.php', payload) : fetch('/api/alerts.php', {
+        const res = await fetch('/api/alerts.php', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify(payload)
-        }).then(r=>r.json()));
+        }).then(r=>r.json());
 
         if (res.success) {
           showToast('Search Alert Created! You will receive push notifications.');
@@ -1498,7 +1537,7 @@
   <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-messaging.js"></script>
   <script src="js/fcm-client.js"></script>
   <!-- 🚀 FLOATING ACTION BUTTON (Multi-action) -->
-  <div id="fabContainer" class="fixed bottom-6 right-6 z-50 flex flex-col-reverse items-end gap-3">
+  <div id="fabContainer" class="fixed bottom-24 right-6 z-50 flex flex-col-reverse items-end gap-3">
     <!-- Sub-actions (hidden initially) -->
     <div class="fab-action flex items-center gap-3" onclick="window.location.href='map.html'">
       <span class="text-xs font-black bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200 shadow-lg px-3 py-1.5 rounded-full">🗺️ Map View</span>
@@ -1534,200 +1573,6 @@
   </script>
 
 
-    <!-- Zoi AI Chat Assistant -->
-    <div id="zoiChat" class="fixed bottom-24 right-6 z-50 hidden flex-col w-80 bg-white dark:bg-gray-800 rounded-2xl shadow-2xl overflow-hidden border border-gray-200 dark:border-gray-700">
-        <div class="bg-gradient-to-r from-green-400 to-green-600 p-4 text-white flex justify-between items-center">
-            <div class="flex items-center gap-2">
-                <span class="text-2xl">🤖</span>
-                <span class="font-bold">Zoi</span>
-            </div>
-            <button onclick="document.getElementById('zoiChat').classList.add('hidden')" class="text-white hover:text-gray-200 material-symbols-outlined">close</button>
-        </div>
-        <div id="zoiMessages" class="p-4 h-64 overflow-y-auto flex flex-col gap-3 bg-gray-50 dark:bg-gray-900 text-sm">
-            <div class="bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-200 p-3 rounded-2xl rounded-tl-sm self-start shadow-sm border border-gray-100 dark:border-gray-700">
-                Hi! I'm Zoi. How can I help you today?
-            </div>
-        </div>
-        <div class="p-3 bg-white dark:bg-gray-800 border-t border-gray-100 dark:border-gray-700 flex gap-2">
-            <input type="text" id="zoiInput" placeholder="Ask me anything..." class="flex-1 bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-white rounded-full px-4 py-2 outline-none focus:ring-2 focus:ring-green-400" onkeypress="if(event.key === 'Enter') sendZoiMessage()">
-            <button onclick="sendZoiMessage()" class="bg-green-500 hover:bg-green-600 text-white rounded-full w-10 h-10 flex items-center justify-center transition-colors">
-                <span class="material-symbols-outlined text-sm">send</span>
-            </button>
-        </div>
-    </div>
-    <button onclick="document.getElementById('zoiChat').classList.toggle('hidden')" class="fixed bottom-24 right-6 z-40 bg-gradient-to-r from-green-400 to-green-600 text-white rounded-full w-14 h-14 flex items-center justify-center shadow-lg hover:shadow-xl transition-all transform hover:scale-105">
-        <span class="text-2xl">🤖</span>
-    </button>
-    
-    <script>
-    const zoiResponses = [
-      { patterns: ['find', 'search', 'looking for', 'want to buy'], response: (msg) => `Sure! <a href="SearchResult.html?q=${encodeURIComponent(msg)}" class="text-green-400 underline">Click here to search for "${msg}"</a>` },
-      { patterns: ['post', 'sell', 'ad', 'listing'], response: () => 'Ready to sell? <a href="Post Listing.html" class="text-green-400 underline">Post your ad here &rarr;</a>' },
-      { patterns: ['inbox', 'message', 'chat'], response: () => 'Check your messages here: <a href="Inbox.html" class="text-green-400 underline">Open Inbox &rarr;</a>' },
-      { patterns: ['price', 'cost', 'expensive'], response: () => 'Use our filters to find listings in your budget! Try sorting by "Price: Low to High".' },
-      { patterns: ['safe', 'scam', 'trust'], response: () => 'Always meet in public places, verify item before payment. Look for the ✓ Trusted Seller badge!' },
-    ];
-    
-    function sendZoiMessage() {
-        const input = document.getElementById('zoiInput');
-        const text = input.value.trim();
-        if(!text) return;
-        
-        const msgs = document.getElementById('zoiMessages');
-        msgs.innerHTML += `<div class="bg-green-500 text-white p-3 rounded-2xl rounded-tr-sm self-end shadow-sm max-w-[85%]">${text}</div>`;
-        input.value = '';
-        msgs.scrollTop = msgs.scrollHeight;
-        
-        setTimeout(() => {
-            const lowerText = text.toLowerCase();
-            let response = "I'm still learning! Try asking about finding items, selling, or safety tips.";
-            for(let r of zoiResponses) {
-                if(r.patterns.some(p => lowerText.includes(p))) {
-                    response = r.response(text);
-                    break;
-                }
-            }
-            msgs.innerHTML += `<div class="bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-200 p-3 rounded-2xl rounded-tl-sm self-start shadow-sm border border-gray-100 dark:border-gray-700 max-w-[85%]">${response}</div>`;
-            msgs.scrollTop = msgs.scrollHeight;
-        }, 600);
-    }
-    </script>
-    
-<script>
-
-    // Gen Z Features
-    function animateCount(el, target, duration = 800) {
-      let start = null;
-      requestAnimationFrame(function step(ts) {
-        if (!start) start = ts;
-        const progress = Math.min((ts - start) / duration, 1);
-        el.textContent = Math.floor(progress * target).toLocaleString('en-IN');
-        if (progress < 1) requestAnimationFrame(step);
-      });
-    }
-    
-    async function quickShare(listing, e) {
-      e.stopPropagation(); e.preventDefault();
-      const url = window.location.origin + '/Listing Detail.html?id=' + listing.id;
-      const text = listing.title + ' - ₹' + parseFloat(listing.price).toLocaleString('en-IN') + ' on ZipZapZoi';
-      if (navigator.share) {
-        await navigator.share({ title: listing.title, text, url });
-      } else {
-        await navigator.clipboard.writeText(url);
-        if(typeof showToast === 'function') showToast('Link copied! Share it with friends 🔗', 'success');
-        else alert('Link copied!');
-      }
-    }
-    
-    function enhanceListingCard(card, listing) {
-        // Quick Share
-        if (!card.querySelector('.quick-share-btn')) {
-            const shareBtn = document.createElement('button');
-            shareBtn.innerHTML = '📤';
-            shareBtn.className = 'quick-share-btn absolute top-2 right-12 bg-white/80 dark:bg-gray-800/80 p-2 rounded-full shadow hover:bg-white dark:hover:bg-gray-700 transition-colors z-10';
-            shareBtn.onclick = (e) => quickShare(listing, e);
-            card.style.position = 'relative';
-            card.appendChild(shareBtn);
-        }
-        
-        // Trending Badges
-        if (!card.querySelector('.trending-badge')) {
-            const views = listing.views || Math.floor(Math.random() * 120); 
-            let badgeHtml = '';
-            if (views > 100) badgeHtml = '🔥 Hot';
-            else if (views > 50) badgeHtml = '👀 Trending';
-            else if (views > 20) badgeHtml = '⭐ Popular';
-            
-            if (badgeHtml) {
-                const badge = document.createElement('div');
-                badge.innerHTML = badgeHtml;
-                badge.className = 'trending-badge absolute top-2 right-2 bg-gradient-to-r from-orange-400 to-red-500 text-white text-xs font-bold px-2 py-1 rounded-full shadow z-10';
-                card.appendChild(badge);
-            }
-        }
-    }
-    
-    const observer = new MutationObserver((mutations) => {
-        mutations.forEach((mutation) => {
-            mutation.addedNodes.forEach((node) => {
-                if (node.nodeType === 1 && node.classList && (node.classList.contains('listing-card') || node.classList.contains('bg-white') && node.querySelector('img'))) {
-                    if(!node.dataset.enhanced) {
-                        node.dataset.enhanced = "true";
-                        const priceEl = node.querySelector('.text-xl, .font-bold');
-                        const titleEl = node.querySelector('h3');
-                        const listing = {
-                            id: node.dataset.id || Math.random().toString(36).substr(2, 9),
-                            title: titleEl ? titleEl.innerText : 'Listing',
-                            price: priceEl ? priceEl.innerText.replace(/[^0-9.]/g, '') : '0'
-                        };
-                        enhanceListingCard(node, listing);
-                    }
-                }
-            });
-        });
-    });
-    observer.observe(document.body, { childList: true, subtree: true });
-    
-    // Fallback for existing elements
-    setTimeout(() => {
-        document.querySelectorAll('.listing-card, .bg-white').forEach(node => {
-            if(node.querySelector('img') && !node.dataset.enhanced) {
-                node.dataset.enhanced = "true";
-                const priceEl = node.querySelector('.text-xl, .font-bold');
-                const titleEl = node.querySelector('h3');
-                const listing = {
-                    id: node.dataset.id || Math.random().toString(36).substr(2, 9),
-                    title: titleEl ? titleEl.innerText : 'Listing',
-                    price: priceEl ? priceEl.innerText.replace(/[^0-9.]/g, '') : '0'
-                };
-                enhanceListingCard(node, listing);
-            }
-        });
-    }, 1000);
-    
-    function renderRecentlyViewed() {
-        const rv = JSON.parse(localStorage.getItem('zzz_recently_viewed') || '[]');
-        if(rv.length === 0) return;
-        
-        const container = document.createElement('div');
-        container.className = 'container mx-auto px-4 py-6 mb-6 overflow-hidden';
-        container.innerHTML = `
-            <h2 class="text-xl font-bold mb-4 text-gray-800 dark:text-white">👀 Recently Viewed</h2>
-            <div class="flex gap-4 overflow-x-auto pb-4 snap-x">
-                ${rv.map(item => `
-                    <a href="Listing Detail.html?id=${item.id}" class="snap-start flex-shrink-0 w-48 bg-white dark:bg-gray-800 rounded-xl shadow border border-gray-100 dark:border-gray-700 overflow-hidden hover:shadow-md transition-shadow">
-                        <img src="${item.image || 'https://via.placeholder.com/150'}" class="w-full h-32 object-cover" alt="${item.title}">
-                        <div class="p-3">
-                            <h3 class="text-sm font-semibold text-gray-800 dark:text-white truncate">${item.title}</h3>
-                            <p class="text-green-500 font-bold mt-1">₹${parseFloat(item.price || 0).toLocaleString('en-IN')}</p>
-                        </div>
-                    </a>
-                `).join('')}
-            </div>
-        `;
-        
-        const headerOrFilter = document.querySelector('.container');
-        if(headerOrFilter) {
-            headerOrFilter.parentNode.insertBefore(container, headerOrFilter);
-        }
-    }
-    
-    document.addEventListener('DOMContentLoaded', () => {
-        renderRecentlyViewed();
-        
-        const counterEls = Array.from(document.querySelectorAll('*')).filter(el => el.textContent && el.textContent.match(/^Showing \d+ listings/));
-        if(counterEls.length > 0) {
-            const counterEl = counterEls[counterEls.length - 1]; // Use deepest
-            const match = counterEl.textContent.match(/Showing (\d+) listings/);
-            if(match) {
-                const num = parseInt(match[1]);
-                counterEl.innerHTML = `Showing <span id="animCount">0</span> listings`;
-                animateCount(document.getElementById('animCount'), num);
-            }
-        }
-    });
-    
-</script>
 <script src="js/zoi-ai-widget.js" defer></script>
 </body>
 </html>
