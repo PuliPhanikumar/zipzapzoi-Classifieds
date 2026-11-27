@@ -1242,17 +1242,35 @@
         `).join('<span class="text-emerald-200 dark:text-emerald-800 font-black">•</span>');
       }
 
-      // Populate Active Buyer Demand Horizontal Section
+      // Populate Active Buyer Demand Horizontal Section & Top Marquee
       async function fetchWantedAds() {
         const container = document.getElementById('buyerDemandContainer');
-        if (!container) return;
+        const marquee = document.getElementById('demandMarquee');
+        if (!container && !marquee) return;
         
         try {
           const cat = activeCategory === 'All' ? '' : activeCategory;
-          const res = await (window.ZZZ && window.ZZZ.api ? window.ZZZ.api.fetch(`/api/wanted.php?category=${encodeURIComponent(cat)}`) : fetch(`/api/wanted.php?category=${encodeURIComponent(cat)}`).then(r => r.json()));
+          const res = await fetch(`/api/wanted.php?category=${encodeURIComponent(cat)}`).then(r => r.json());
           
           const ads = Array.isArray(res.data) ? res.data : (res.data && res.data.wanted_ads ? res.data.wanted_ads : []);
+
+          if (marquee) {
+            if (ads.length === 0) {
+              marquee.innerHTML = `<a href="wanted.html" class="text-purple-600 dark:text-purple-400 hover:underline font-bold text-sm">Looking for something specific? Post a Buyer Request for free &rarr;</a>`;
+            } else {
+              marquee.innerHTML = ads.map(l => {
+                const budgetTxt = (l.budget_max > 0) ? `₹${Number(l.budget_min || 0).toLocaleString('en-IN')} - ₹${Number(l.budget_max).toLocaleString('en-IN')}` : `₹${Number(l.budget_min || 0).toLocaleString('en-IN')}`;
+                return `<a href="Wanted Detail.html?id=${l.id}" class="text-gray-700 dark:text-gray-200 hover:text-purple-600 transition-colors font-bold text-sm flex items-center gap-2">
+                  <span class="bg-purple-100 dark:bg-purple-900/50 text-purple-700 dark:text-purple-300 text-[10px] font-black px-2 py-0.5 rounded-full">WANTED</span>
+                  <span>${escapeHtml(l.title)}</span>
+                  <span class="text-purple-600 dark:text-purple-400 font-black">${budgetTxt}</span>
+                  ${l.location_city ? `<span class="text-xs text-gray-400">(${escapeHtml(l.location_city)})</span>` : ''}
+                </a>`;
+              }).join('<span class="text-purple-300 dark:text-purple-700 font-black">•</span>');
+            }
+          }
           
+          if (!container) return;
           if (ads.length === 0) {
             container.parentElement.parentElement.style.display = 'none';
             return;
