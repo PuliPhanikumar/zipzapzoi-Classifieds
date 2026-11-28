@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Delete Account — ZipZapZoi Classifieds</title>
+  <style>
+    * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+    body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #0f172a; color: #f8fafc; padding: 20px; }
+    .card { width: 100%; max-width: 460px; background: #1e293b; border: 1px solid #334155; border-radius: 20px; padding: 28px; box-shadow: 0 20px 50px rgba(0,0,0,0.4); }
+    h1 { margin: 0 0 8px; font-size: 1.5rem; color: #f43f5e; }
+    p { color: #cbd5e1; line-height: 1.55; font-size: 0.95rem; }
+    label { display: block; margin-top: 16px; font-weight: 600; font-size: 0.88rem; color: #e2e8f0; }
+    input { width: 100%; padding: 12px 14px; margin-top: 6px; border-radius: 10px; border: 1px solid #475569; background: #0f172a; color: #fff; font-size: 1rem; }
+    button { width: 100%; margin-top: 18px; padding: 13px; border: 0; border-radius: 12px; font-weight: 700; font-size: 1rem; cursor: pointer; }
+    .btn-danger { background: #e11d48; color: #fff; }
+    .btn-primary { background: #2563eb; color: #fff; }
+    .btn-secondary { background: transparent; border: 1px solid #475569; color: #cbd5e1; margin-top: 10px; }
+    .msg { margin-top: 14px; padding: 12px; border-radius: 10px; font-size: 0.9rem; display: none; }
+    .msg.err { display: block; background: rgba(244,63,94,0.15); color: #fda4af; border: 1px solid #e11d48; }
+    .msg.ok  { display: block; background: rgba(16,185,129,0.15); color: #6ee7b7; border: 1px solid #10b981; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Delete ZipZapZoi Account</h1>
+    <p>Permanently deactivate your ZipZapZoi account, remove your personal profile details (name, email, phone, avatar, FCM token), and close your active listings &amp; buyer requests.</p>
+
+    <div id="loginBox" style="display:none;">
+      <p>Sign in with your ZipZapZoi account to confirm deletion:</p>
+      <label>Email or Mobile Number</label>
+      <input id="loginId" type="text" placeholder="you@example.com or 10-digit phone" />
+      <label>Password</label>
+      <input id="loginPass" type="password" placeholder="Your password" />
+      <button class="btn-primary" onclick="doLogin()">Sign In</button>
+    </div>
+
+    <div id="deleteBox" style="display:none;">
+      <p id="userLine" style="font-weight:600;color:#38bdf8;"></p>
+      <label>Type <strong>DELETE</strong> to confirm permanent deletion:</label>
+      <input id="confirmInput" type="text" placeholder="DELETE" />
+      <button class="btn-danger" onclick="doDelete()">Delete My Account Permanently</button>
+    </div>
+
+    <div id="statusMsg" class="msg"></div>
+    <button class="btn-secondary" onclick="window.location.href='/'">Back to ZipZapZoi</button>
+  </div>
+
+  <script>
+    const msgEl = document.getElementById('statusMsg');
+    function showMsg(text, ok) {
+      msgEl.textContent = text;
+      msgEl.className = 'msg ' + (ok ? 'ok' : 'err');
+    }
+    async function checkSession() {
+      try {
+        const res = await fetch('/api/auth.php?action=me', { credentials: 'include' });
+        const data = await res.json();
+        if (data && data.success && data.data) {
+          document.getElementById('loginBox').style.display = 'none';
+          document.getElementById('deleteBox').style.display = 'block';
+          document.getElementById('userLine').textContent = 'Signed in as: ' + (data.data.email || data.data.name);
+        } else {
+          document.getElementById('loginBox').style.display = 'block';
+          document.getElementById('deleteBox').style.display = 'none';
+        }
+      } catch (e) {
+        document.getElementById('loginBox').style.display = 'block';
+      }
+    }
+    async function doLogin() {
+      const login_id = document.getElementById('loginId').value.trim();
+      const password = document.getElementById('loginPass').value;
+      const res = await fetch('/api/auth.php?action=login', {
+        method: 'POST', credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ login_id, password })
+      });
+      const data = await res.json();
+      if (data && data.success) {
+        msgEl.className = 'msg';
+        checkSession();
+      } else {
+        showMsg((data && data.error) || 'Invalid credentials.', false);
+      }
+    }
+    async function doDelete() {
+      const confirm = document.getElementById('confirmInput').value.trim();
+      if (confirm.toUpperCase() !== 'DELETE') {
+        showMsg('Please type DELETE to confirm.', false);
+        return;
+      }
+      const res = await fetch('/api/auth.php?action=delete_account', {
+        method: 'POST', credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirm: 'DELETE' })
+      });
+      const data = await res.json();
+      if (data && data.success) {
+        localStorage.clear();
+        document.getElementById('deleteBox').style.display = 'none';
+        showMsg(data.message || 'Account permanently deleted.', true);
+      } else {
+        showMsg((data && data.error) || 'Could not delete account.', false);
+      }
+    }
+    checkSession();
+  </script>
+</body>
+</html>

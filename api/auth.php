@@ -32,6 +32,7 @@ switch ($action) {
     case 'update_fcm':
     case 'update_fcm_token':     handleUpdateFcm($body);         break;
     case 'change_password':      handleChangePassword($body);    break;
+    case 'delete_account':       handleDeleteAccount($body);     break;
     default:                     jsonError('Unknown action', 400);
 }
 
@@ -621,6 +622,46 @@ function clearRateLimit(string $action): void {
         $db->prepare("DELETE FROM rate_limits WHERE ip_address = ? AND action = ?")->execute([$ip, $action]);
     } catch (\Throwable $e) {
     }
+}
+
+function handleDeleteAccount(array $b): void {
+    $user   = requireAuth();
+    $userId = (int)$user['id'];
+    $confirm = strtoupper(trim($b['confirm'] ?? ''));
+
+    if ($confirm !== 'DELETE') {
+        jsonError('Please type DELETE to confirm permanent account deletion.');
+    }
+
+    $db = getDB();
+    try {
+        $db->beginTransaction();
+        $anonEmail = 'deleted_' . $userId . '_' . time() . '@deleted.zipzapzoi.local';
+        $anonPhone = 'del_' . $userId;
+        $db->prepare(
+            "UPDATE users SET is_active = 0, name = 'Deleted User', email = ?, phone = ?, fcm_token = NULL, avatar = NULL WHERE id = ?"
+        )->execute([$anonEmail, $anonPhone, $userId]);
+
+        try {
+            $db->prepare("UPDATE listings SET status = 'inactive' WHERE user_id = ?")->execute([$userId]);
+        } catch (\Throwable $e) {}
+        try {
+            $db->prepare("UPDATE wanted_ads SET status = 'closed' WHERE user_id = ?")->execute([$userId]);
+        } catch (\Throwable $e) {}
+        try {
+            $db->prepare("DELETE FROM sessions WHERE user_id = ?")->execute([$userId]);
+        } catch (\Throwable $e) {}
+
+        $db->commit();
+    } catch (\Throwable $e) {
+        if ($db->inTransaction()) $db->rollBack();
+        jsonError('Could not delete account right now. Please try again.', 500);
+    }
+
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        session_destroy();
+    }
+    jsonOk(['message' => 'Your account and personal data have been permanently deleted.']);
 }
 
 
