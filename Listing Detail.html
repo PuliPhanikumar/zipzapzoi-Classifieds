@@ -2002,96 +2002,104 @@
           return yy;
         };
 
+        const fitText = (text, maxW) => {
+          let s = String(text || '');
+          if (ctx.measureText(s).width <= maxW) return s;
+          while (s.length > 1 && ctx.measureText(s + '…').width > maxW) s = s.slice(0, -1);
+          return s + '…';
+        };
+
         // 4 & 5. Adaptive Structure: Portrait Split Layout vs Landscape/Square Stacked Layout
         if (isPortraitLayout) {
-          // Left: Tall full-height photo frame (500 x 706)
+          // Left: Tall full-height photo frame (500 x 706) — 100% unobstructed by pills
           drawFullProductFrame(82, 178, 500, 706);
 
-          // Category pill top-left on photo
+          // Right column: Category, Price, Title, Location, Seller
+          const rx = 608, rw = 386;
           ctx.font = '800 20px "Spline Sans", Arial, sans-serif';
-          const catW = Math.min(300, ctx.measureText(catLabel).width + 40);
-          roundRect(102, 198, catW, 42, 21);
-          ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+          const catW = Math.min(rw, ctx.measureText(catLabel).width + 40);
+          roundRect(rx, 178, catW, 42, 21);
+          ctx.fillStyle = '#0f172a';
           ctx.fill();
           ctx.fillStyle = '#ffffff';
-          ctx.fillText(catLabel, 122, 226);
+          ctx.fillText(catLabel, rx + 20, 206);
 
-          // Right column: Price, Title, Location, Seller
-          const rx = 610, rw = 384;
           ctx.font = '900 44px "Spline Sans", Arial, sans-serif';
           const pW = Math.min(rw, ctx.measureText(priceText).width + 52);
-          const priceGrad = ctx.createLinearGradient(rx, 186, rx + pW, 256);
+          const priceGrad = ctx.createLinearGradient(rx, 236, rx + pW, 306);
           priceGrad.addColorStop(0, theme.cta1);
           priceGrad.addColorStop(1, '#059669');
-          roundRect(rx, 186, pW, 70, 22);
+          roundRect(rx, 236, pW, 70, 22);
           ctx.fillStyle = priceGrad;
           ctx.fill();
           ctx.fillStyle = '#ffffff';
-          ctx.fillText(priceText, rx + 26, 237);
+          ctx.fillText(priceText, rx + 26, 287);
 
           ctx.fillStyle = '#0f172a';
-          ctx.font = '900 38px "Spline Sans", Arial, sans-serif';
-          const afterTitleY = drawWrappedText(l.title || 'Amazing Local Deal', rx, 320, rw, 48, 4);
+          ctx.font = '900 36px "Spline Sans", Arial, sans-serif';
+          const afterTitleY = drawWrappedText(l.title || 'Amazing Local Deal', rx, 366, rw, 46, 4);
 
-          ctx.fillStyle = '#475569';
-          ctx.font = '700 24px "Spline Sans", Arial, sans-serif';
-          drawWrappedText('📍 ' + locText, rx, Math.max(afterTitleY + 24, 520), rw, 34, 2);
+          ctx.fillStyle = '#334155';
+          ctx.font = '700 23px "Spline Sans", Arial, sans-serif';
+          const locY = Math.min(Math.max(afterTitleY + 14, 530), 590);
+          ctx.fillText(fitText('📍 ' + locText, rw), rx, locY);
 
           if (l.seller_name) {
-            roundRect(rx, 630, rw, 76, 20);
+            roundRect(rx, 622, rw, 74, 20);
             ctx.fillStyle = '#f1f5f9';
             ctx.fill();
             ctx.fillStyle = '#0f172a';
-            ctx.font = '800 24px "Spline Sans", Arial, sans-serif';
-            ctx.fillText('👤 ' + String(l.seller_name).slice(0, 22), rx + 20, 676);
+            ctx.font = '800 23px "Spline Sans", Arial, sans-serif';
+            ctx.fillText(fitText('👤 ' + l.seller_name, rw - 36), rx + 20, 667);
           }
 
-          roundRect(rx, 730, rw, 154, 22);
+          roundRect(rx, 718, rw, 166, 22);
           ctx.fillStyle = '#f8fafc';
           ctx.fill();
           ctx.fillStyle = '#0f172a';
           ctx.font = '800 22px "Spline Sans", Arial, sans-serif';
-          ctx.fillText('⚡ Instant Chat & Deal', rx + 20, 776);
+          ctx.fillText('⚡ Instant Chat & Deal', rx + 20, 766);
           ctx.fillStyle = '#475569';
           ctx.font = '600 20px "Spline Sans", Arial, sans-serif';
-          ctx.fillText('Verified local buyer & seller', rx + 20, 814);
-          ctx.fillText('network across India.', rx + 20, 844);
+          ctx.fillText('Verified local buyer & seller', rx + 20, 806);
+          ctx.fillText('network across India.', rx + 20, 838);
         } else {
-          // Landscape / Square Stacked Layout (916 x 520 full-contain frame)
-          drawFullProductFrame(82, 178, 916, 520);
+          // Landscape / Square Stacked Layout — 100% unobstructed photo frame (916 x 470)
+          drawFullProductFrame(82, 178, 916, 470);
 
-          // Category Pill top-left of photo
+          // Clean Meta Strip BELOW photo: Category Pill (left) + Neon Price Pill (right)
           ctx.font = '800 21px "Spline Sans", Arial, sans-serif';
-          const catW = Math.min(340, ctx.measureText(catLabel).width + 44);
-          roundRect(106, 202, catW, 44, 22);
-          ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+          const catW = Math.min(360, ctx.measureText(catLabel).width + 44);
+          roundRect(90, 672, catW, 46, 23);
+          ctx.fillStyle = '#0f172a';
           ctx.fill();
           ctx.fillStyle = '#ffffff';
-          ctx.fillText(catLabel, 128, 231);
+          ctx.fillText(catLabel, 112, 702);
 
-          // Neon Price Pill bottom-left of photo
-          ctx.font = '900 46px "Spline Sans", Arial, sans-serif';
-          const pW = Math.min(440, ctx.measureText(priceText).width + 58);
-          const priceGrad = ctx.createLinearGradient(106, 610, 106 + pW, 678);
-          priceGrad.addColorStop(0, '#059669');
-          priceGrad.addColorStop(1, '#0d9488');
-          roundRect(106, 610, pW, 68, 20);
+          ctx.font = '900 42px "Spline Sans", Arial, sans-serif';
+          const pW = Math.min(440, ctx.measureText(priceText).width + 54);
+          const px = 990 - pW;
+          const priceGrad = ctx.createLinearGradient(px, 662, 990, 728);
+          priceGrad.addColorStop(0, theme.cta1);
+          priceGrad.addColorStop(1, '#059669');
+          roundRect(px, 662, pW, 66, 20);
           ctx.fillStyle = priceGrad;
           ctx.fill();
           ctx.fillStyle = '#ffffff';
-          ctx.fillText(priceText, 134, 660);
+          ctx.fillText(priceText, px + 27, 710);
 
-          // Title & Metadata
+          // Title & Dynamic Metadata spacing
           ctx.fillStyle = '#0f172a';
-          ctx.font = '900 44px "Spline Sans", Arial, sans-serif';
-          drawWrappedText(l.title || 'Amazing Local Deal', 90, 762, 880, 54, 2);
+          ctx.font = '900 42px "Spline Sans", Arial, sans-serif';
+          const afterTitleY = drawWrappedText(l.title || 'Amazing Local Deal', 90, 782, 890, 52, 2);
 
           ctx.fillStyle = '#475569';
-          ctx.font = '700 26px "Spline Sans", Arial, sans-serif';
-          ctx.fillText('📍 ' + locText + (l.seller_name ? '   •   👤 ' + l.seller_name : ''), 90, 886);
+          ctx.font = '700 25px "Spline Sans", Arial, sans-serif';
+          const metaStr = '📍 ' + locText + (l.seller_name ? '   •   👤 ' + l.seller_name : '');
+          ctx.fillText(fitText(metaStr, 890), 90, Math.min(afterTitleY + 12, 892));
         }
 
-        // High-Converting Gen-Z Subscription Banner inside card (dynamic category gradient)
+        // High-Converting Gen-Z Subscription Banner inside card (dynamic category gradient + centered)
         const subGrad = ctx.createLinearGradient(90, 916, 990, 1014);
         subGrad.addColorStop(0, theme.cta1);
         subGrad.addColorStop(0.55, theme.cta2);
@@ -2099,12 +2107,17 @@
         roundRect(90, 916, 900, 98, 24);
         ctx.fillStyle = subGrad;
         ctx.fill();
+        roundRect(90, 916, 900, 98, 24);
+        ctx.fillStyle = 'rgba(9, 13, 22, 0.16)';
+        ctx.fill();
+        ctx.textAlign = 'center';
         ctx.fillStyle = '#ffffff';
-        ctx.font = '900 27px "Spline Sans", Arial, sans-serif';
-        ctx.fillText('🚀 SELL FASTER & UNLOCK VERIFIED BUYER LEADS!', 118, 956);
+        ctx.font = '900 26px "Spline Sans", Arial, sans-serif';
+        ctx.fillText('🚀 SELL FASTER & UNLOCK VERIFIED BUYER LEADS!', 540, 956);
         ctx.fillStyle = '#fef3c7';
         ctx.font = '700 22px "Spline Sans", Arial, sans-serif';
-        ctx.fillText('6 Free Ads  •  Plans from ₹149/mo  •  Subscribe at zipzapzoi.com/plans', 118, 994);
+        ctx.fillText('6 Free Ads  •  Plans from ₹149/mo  •  Subscribe at zipzapzoi.com/plans', 540, 994);
+        ctx.textAlign = 'left';
 
         // 6. Conversion Footer with Scannable QR Code
         roundRect(56, 1080, 220, 220, 28);
