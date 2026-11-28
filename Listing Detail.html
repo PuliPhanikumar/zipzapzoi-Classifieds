@@ -1763,6 +1763,56 @@
           ctx.closePath();
         };
 
+        // Helper: extract dominant accent color from product image
+        const extractImageAccent = (img) => {
+          if (!img) return null;
+          try {
+            const c = document.createElement('canvas');
+            c.width = 16; c.height = 16;
+            const cx = c.getContext('2d');
+            cx.drawImage(img, 0, 0, 16, 16);
+            const data = cx.getImageData(0, 0, 16, 16).data;
+            let r = 0, g = 0, b = 0, count = 0;
+            for (let i = 0; i < data.length; i += 4) {
+              const lum = 0.299 * data[i] + 0.587 * data[i+1] + 0.114 * data[i+2];
+              if (lum > 35 && lum < 225) {
+                r += data[i]; g += data[i+1]; b += data[i+2]; count++;
+              }
+            }
+            if (count === 0) return null;
+            r = Math.min(255, Math.round(r / count * 1.15));
+            g = Math.min(255, Math.round(g / count * 1.15));
+            b = Math.min(255, Math.round(b / count * 1.15));
+            return { r, g, b, css: `rgb(${r},${g},${b})`, rgba: (a) => `rgba(${r},${g},${b},${a})` };
+          } catch (_) { return null; }
+        };
+
+        // Helper: auto-pick Gen-Z theme from category + image accent
+        const getPosterTheme = (category, imgAccent) => {
+          const cat = String(category || '').toLowerCase();
+          let t = { bg1: '#090d16', bg2: '#0f172a', bg3: '#1e1b4b', accent1: '#10b981', accent2: '#ec4899', pill: '🔥 HOT DROP', cta1: '#7c3aed', cta2: '#ec4899', cta3: '#f97316' };
+          if (/vehicle|car|bike|auto|motor/.test(cat)) {
+            t = { bg1: '#070b14', bg2: '#0c2d48', bg3: '#0f172a', accent1: '#38bdf8', accent2: '#06b6d4', pill: '🏎️ HOT RIDE', cta1: '#0284c7', cta2: '#2563eb', cta3: '#10b981' };
+          } else if (/electron|mobile|phone|laptop|tech|computer|gadget/.test(cat)) {
+            t = { bg1: '#090b1a', bg2: '#1e1b4b', bg3: '#312e81', accent1: '#a855f7', accent2: '#22d3ee', pill: '⚡ TECH DROP', cta1: '#6366f1', cta2: '#a855f7', cta3: '#ec4899' };
+          } else if (/real|estate|property|flat|house|rent|plot/.test(cat)) {
+            t = { bg1: '#071310', bg2: '#064e3b', bg3: '#111827', accent1: '#10b981', accent2: '#fbbf24', pill: '🏡 PRIME SPACE', cta1: '#059669', cta2: '#0d9488', cta3: '#f59e0b' };
+          } else if (/fashion|cloth|wear|watch|shoe|beauty|jewel/.test(cat)) {
+            t = { bg1: '#140814', bg2: '#500724', bg3: '#1f1235', accent1: '#ec4899', accent2: '#f43f5e', pill: '✨ STYLE DROP', cta1: '#db2777', cta2: '#9333ea', cta3: '#f43f5e' };
+          } else if (/job|service|business|repair/.test(cat)) {
+            t = { bg1: '#071318', bg2: '#134e4a', bg3: '#0f172a', accent1: '#2dd4bf', accent2: '#38bdf8', pill: '💼 TOP PICK', cta1: '#0d9488', cta2: '#0284c7', cta3: '#6366f1' };
+          } else if (/pet|food|charity|event|sport|home|furniture/.test(cat)) {
+            t = { bg1: '#130e07', bg2: '#451a03', bg3: '#1e1b4b', accent1: '#f59e0b', accent2: '#10b981', pill: '🌟 MUST SEE', cta1: '#d97706', cta2: '#ec4899', cta3: '#8b5cf6' };
+          }
+          if (imgAccent) {
+            t.imgGlow = imgAccent.rgba(0.36);
+            t.accent1 = imgAccent.css;
+          } else {
+            t.imgGlow = 'rgba(16, 185, 129, 0.28)';
+          }
+          return t;
+        };
+
         // Preload product image, ZipZapZoi logo, and QR code in parallel
         const imgUrl = (Array.isArray(l.images) && l.images[0]) ? l.images[0] : (l.thumbnail || '');
         const shareUrl = `https://www.zipzapzoi.com/listing/${l.id}`;
@@ -1773,15 +1823,20 @@
           loadSafeImage(qrImgUrl)
         ]);
 
-        // 1. Gen-Z Dark Neon Mesh Background
+        const imgAccent = extractImageAccent(productImg);
+        const theme = getPosterTheme(l.category, imgAccent);
+        const imgAspect = productImg ? (productImg.width / Math.max(1, productImg.height)) : 1.33;
+        const isPortraitLayout = productImg && imgAspect <= 0.85;
+
+        // 1. Dynamic Gen-Z Dark Neon Mesh Background
         const bgGrad = ctx.createLinearGradient(0, 0, 1080, 1350);
-        bgGrad.addColorStop(0, '#090d16');
-        bgGrad.addColorStop(0.5, '#0f172a');
-        bgGrad.addColorStop(1, '#1e1b4b');
+        bgGrad.addColorStop(0, theme.bg1);
+        bgGrad.addColorStop(0.5, theme.bg2);
+        bgGrad.addColorStop(1, theme.bg3);
         ctx.fillStyle = bgGrad;
         ctx.fillRect(0, 0, 1080, 1350);
 
-        // Neon glow orbs
+        // Dynamic Neon glow orbs (using image & category colors)
         const drawOrb = (cx, cy, r, color) => {
           const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
           g.addColorStop(0, color);
@@ -1789,183 +1844,258 @@
           ctx.fillStyle = g;
           ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
         };
-        drawOrb(960, 120, 320, 'rgba(16, 185, 129, 0.32)');
-        drawOrb(120, 480, 280, 'rgba(236, 72, 153, 0.24)');
-        drawOrb(920, 1180, 340, 'rgba(124, 58, 237, 0.34)');
+        drawOrb(960, 120, 340, theme.imgGlow);
+        drawOrb(120, 480, 280, 'rgba(236, 72, 153, 0.22)');
+        drawOrb(920, 1180, 340, 'rgba(124, 58, 237, 0.30)');
 
         // Subtle modern dot grid
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.04)';
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.045)';
         for (let gx = 40; gx < 1080; gx += 48) {
           for (let gy = 40; gy < 1350; gy += 48) {
             ctx.beginPath(); ctx.arc(gx, gy, 1.5, 0, Math.PI * 2); ctx.fill();
           }
         }
 
-        // 2. Top Brand Header with Real Logo
-        roundRect(56, 40, 86, 86, 24);
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
-        ctx.fill();
+        // 2. Top Brand Header with TRANSPARENT Logo (no white box!)
         if (logoImg) {
-          ctx.drawImage(logoImg, 64, 48, 70, 70);
+          ctx.save();
+          ctx.shadowColor = 'rgba(56, 189, 248, 0.45)';
+          ctx.shadowBlur = 18;
+          ctx.drawImage(logoImg, 54, 42, 86, 86);
+          ctx.restore();
         }
 
         // Brand Wordmark (ZipZap + Zoi + Classifieds)
         ctx.font = '900 44px "Spline Sans", Arial, sans-serif';
         ctx.fillStyle = '#38bdf8';
-        ctx.fillText('ZipZap', 160, 82);
+        ctx.fillText('ZipZap', 154, 82);
         const zzW = ctx.measureText('ZipZap').width;
         ctx.fillStyle = '#f43f5e';
-        ctx.fillText('Zoi', 160 + zzW, 82);
+        ctx.fillText('Zoi', 154 + zzW, 82);
         const zoiW = ctx.measureText('Zoi').width;
         ctx.fillStyle = '#34d399';
         ctx.font = '800 24px "Spline Sans", Arial, sans-serif';
-        ctx.fillText(' CLASSIFIEDS', 160 + zzW + zoiW + 6, 82);
+        ctx.fillText(' CLASSIFIEDS', 154 + zzW + zoiW + 6, 82);
 
         ctx.fillStyle = '#cbd5e1';
         ctx.font = '700 20px "Spline Sans", Arial, sans-serif';
-        ctx.fillText('DROP • DEAL • DONE ⚡  INDIA\'S GEN-Z MARKETPLACE', 160, 114);
+        ctx.fillText('DROP • DEAL • DONE ⚡  INDIA\'S GEN-Z MARKETPLACE', 154, 114);
 
-        // Top-right Neon Pill
-        const pillGrad = ctx.createLinearGradient(764, 54, 1024, 106);
-        pillGrad.addColorStop(0, '#ec4899');
-        pillGrad.addColorStop(1, '#8b5cf6');
-        roundRect(764, 54, 260, 52, 26);
+        // Top-right Category-Aware Neon Pill
+        const pillGrad = ctx.createLinearGradient(744, 54, 1024, 106);
+        pillGrad.addColorStop(0, theme.cta1);
+        pillGrad.addColorStop(1, theme.cta2);
+        roundRect(744, 54, 280, 52, 26);
         ctx.fillStyle = pillGrad;
         ctx.fill();
         ctx.fillStyle = '#ffffff';
         ctx.font = '900 21px "Spline Sans", Arial, sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText('🔥 HOT DROP', 894, 87);
+        ctx.fillText(theme.pill, 884, 87);
         ctx.textAlign = 'left';
 
-        // 3. Main Glass/White Showcase Card with Neon Border
+        // 3. Main Showcase Card with Dynamic Neon Border
         roundRect(54, 150, 972, 900, 44);
         const borderGrad = ctx.createLinearGradient(54, 150, 1026, 1050);
-        borderGrad.addColorStop(0, '#10b981');
+        borderGrad.addColorStop(0, theme.accent1);
         borderGrad.addColorStop(0.5, '#38bdf8');
-        borderGrad.addColorStop(1, '#ec4899');
+        borderGrad.addColorStop(1, theme.accent2);
         ctx.strokeStyle = borderGrad;
         ctx.lineWidth = 5;
         ctx.stroke();
         ctx.fillStyle = '#ffffff';
         ctx.fill();
 
-        // 4. Hero Product Photo + Real Logo Watermark
-        ctx.save();
-        roundRect(82, 178, 916, 520, 30);
-        ctx.clip();
-        if (productImg) {
-          const scale = Math.max(916 / productImg.width, 520 / productImg.height);
-          const dw = productImg.width * scale;
-          const dh = productImg.height * scale;
-          ctx.drawImage(productImg, 82 + (916 - dw) / 2, 178 + (520 - dh) / 2, dw, dh);
-        } else {
-          const phGrad = ctx.createLinearGradient(82, 178, 998, 698);
-          phGrad.addColorStop(0, '#d1fae5');
-          phGrad.addColorStop(1, '#e0e7ff');
-          ctx.fillStyle = phGrad;
-          ctx.fillRect(82, 178, 916, 520);
-          ctx.fillStyle = '#019863';
-          ctx.font = '900 44px Arial, sans-serif';
-          ctx.textAlign = 'center';
-          ctx.fillText('ZipZapZoi Exclusive Deal', 540, 448);
-          ctx.textAlign = 'left';
-        }
-
-        // Subtle dark vignette at bottom of photo for readable badges
-        const vig = ctx.createLinearGradient(0, 520, 0, 698);
-        vig.addColorStop(0, 'rgba(0,0,0,0)');
-        vig.addColorStop(1, 'rgba(9,13,22,0.72)');
-        ctx.fillStyle = vig;
-        ctx.fillRect(82, 520, 916, 178);
-
-        // Diagonal tiled text watermark across product photo
-        ctx.save();
-        ctx.translate(540, 438);
-        ctx.rotate(-0.42);
-        ctx.font = '900 32px "Spline Sans", Arial, sans-serif';
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
-        ctx.textAlign = 'center';
-        for (let wy = -260; wy <= 260; wy += 130) {
-          for (let wx = -420; wx <= 420; wx += 340) {
-            ctx.fillText('ZipZapZoi.com', wx, wy);
-          }
-        }
-        ctx.restore();
-
-        // Corner Logo Watermark Badge on bottom-right of product photo
-        roundRect(740, 624, 236, 54, 18);
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
-        ctx.fill();
-        if (logoImg) {
+        // Helper: Draw COMPLETE uncropped product image inside frame (contain + ambient blurred backdrop)
+        const drawFullProductFrame = (fx, fy, fw, fh) => {
           ctx.save();
-          ctx.globalAlpha = 0.92;
-          ctx.drawImage(logoImg, 752, 632, 38, 38);
+          roundRect(fx, fy, fw, fh, 30);
+          ctx.clip();
+          if (productImg) {
+            // Ambient blurred cover backdrop so there are zero harsh empty bars
+            ctx.save();
+            ctx.filter = 'blur(22px) brightness(0.65)';
+            const bgScale = Math.max(fw / productImg.width, fh / productImg.height);
+            const bw = productImg.width * bgScale;
+            const bh = productImg.height * bgScale;
+            ctx.drawImage(productImg, fx + (fw - bw) / 2, fy + (fh - bh) / 2, bw, bh);
+            ctx.restore();
+
+            // Complete uncropped image centered cleanly (contain)
+            const fgScale = Math.min((fw - 20) / productImg.width, (fh - 20) / productImg.height);
+            const dw = productImg.width * fgScale;
+            const dh = productImg.height * fgScale;
+            ctx.save();
+            ctx.shadowColor = 'rgba(0,0,0,0.45)';
+            ctx.shadowBlur = 24;
+            ctx.drawImage(productImg, fx + (fw - dw) / 2, fy + (fh - dh) / 2, dw, dh);
+            ctx.restore();
+          } else {
+            const phGrad = ctx.createLinearGradient(fx, fy, fx + fw, fy + fh);
+            phGrad.addColorStop(0, '#d1fae5');
+            phGrad.addColorStop(1, '#e0e7ff');
+            ctx.fillStyle = phGrad;
+            ctx.fillRect(fx, fy, fw, fh);
+            ctx.fillStyle = '#019863';
+            ctx.font = '900 40px Arial, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('ZipZapZoi Exclusive Deal', fx + fw / 2, fy + fh / 2);
+            ctx.textAlign = 'left';
+          }
+
+          // Diagonal tiled watermark across product photo
+          ctx.save();
+          ctx.translate(fx + fw / 2, fy + fh / 2);
+          ctx.rotate(-0.42);
+          ctx.font = '900 28px "Spline Sans", Arial, sans-serif';
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+          ctx.textAlign = 'center';
+          for (let wy = -fh; wy <= fh; wy += 120) {
+            for (let wx = -fw; wx <= fw; wx += 320) {
+              ctx.fillText('ZipZapZoi.com', wx, wy);
+            }
+          }
           ctx.restore();
-        }
-        ctx.fillStyle = 'rgba(255,255,255,0.92)';
-        ctx.font = '800 20px "Spline Sans", Arial, sans-serif';
-        ctx.fillText('zipzapzoi.com', 798, 658);
 
-        ctx.restore();
+          // Corner Logo Watermark Badge on bottom-right of product photo
+          const wmX = fx + fw - 246;
+          const wmY = fy + fh - 66;
+          roundRect(wmX, wmY, 230, 50, 16);
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+          ctx.fill();
+          if (logoImg) {
+            ctx.drawImage(logoImg, wmX + 10, wmY + 7, 36, 36);
+          }
+          ctx.fillStyle = 'rgba(255,255,255,0.94)';
+          ctx.font = '800 19px "Spline Sans", Arial, sans-serif';
+          ctx.fillText('zipzapzoi.com', wmX + 54, wmY + 32);
 
-        // Category Pill top-left of photo
-        const catLabel = String(l.category || 'Classifieds').toUpperCase().slice(0, 22);
-        ctx.font = '800 21px "Spline Sans", Arial, sans-serif';
-        const catW = Math.min(340, ctx.measureText(catLabel).width + 44);
-        roundRect(106, 202, catW, 44, 22);
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
-        ctx.fill();
-        ctx.fillStyle = '#ffffff';
-        ctx.fillText(catLabel, 128, 231);
+          ctx.restore();
+        };
 
-        // Neon Price Pill bottom-left of photo
         const priceNum = parseFloat(l.price || 0);
         const priceText = (l.price_type === 'free' || priceNum === 0) ? 'FREE' : ('₹' + priceNum.toLocaleString('en-IN'));
-        ctx.font = '900 46px "Spline Sans", Arial, sans-serif';
-        const pW = Math.min(440, ctx.measureText(priceText).width + 58);
-        const priceGrad = ctx.createLinearGradient(106, 610, 106 + pW, 678);
-        priceGrad.addColorStop(0, '#059669');
-        priceGrad.addColorStop(1, '#0d9488');
-        roundRect(106, 610, pW, 68, 20);
-        ctx.fillStyle = priceGrad;
-        ctx.fill();
-        ctx.fillStyle = '#ffffff';
-        ctx.fillText(priceText, 134, 660);
-
-        // 5. Title (2-line wrap) & Metadata
-        ctx.fillStyle = '#0f172a';
-        ctx.font = '900 44px "Spline Sans", Arial, sans-serif';
-        const words = String(l.title || 'Amazing Local Deal').split(/\s+/);
-        let line = '', y = 762, linesDrawn = 0;
-        for (let i = 0; i < words.length; i++) {
-          const test = line ? line + ' ' + words[i] : words[i];
-          if (ctx.measureText(test).width > 880 && line) {
-            ctx.fillText(line, 90, y);
-            line = words[i];
-            y += 54;
-            linesDrawn++;
-            if (linesDrawn >= 2) break;
-          } else {
-            line = test;
-          }
-        }
-        if (linesDrawn < 2 && line) {
-          ctx.fillText(line.length > 42 ? line.slice(0, 40) + '…' : line, 90, y);
-        }
-
-        // Location & Seller row
+        const catLabel = String(l.category || 'Classifieds').toUpperCase().slice(0, 22);
         const locParts = [l.location_city, l.location_state].filter(v => v && v !== 'null');
         const locText = locParts.length ? locParts.join(', ') : (l.location || 'India');
-        ctx.fillStyle = '#475569';
-        ctx.font = '700 26px "Spline Sans", Arial, sans-serif';
-        ctx.fillText('📍 ' + locText + (l.seller_name ? '   •   👤 ' + l.seller_name : ''), 90, 886);
 
-        // High-Converting Gen-Z Subscription Banner inside card
+        // Helper: word-wrap text
+        const drawWrappedText = (text, x, startY, maxW, lineH, maxLines) => {
+          const words = String(text || '').split(/\s+/);
+          let line = '', yy = startY, drawn = 0;
+          for (let i = 0; i < words.length; i++) {
+            const test = line ? line + ' ' + words[i] : words[i];
+            if (ctx.measureText(test).width > maxW && line) {
+              ctx.fillText(line, x, yy);
+              line = words[i];
+              yy += lineH;
+              drawn++;
+              if (drawn >= maxLines) break;
+            } else {
+              line = test;
+            }
+          }
+          if (drawn < maxLines && line) {
+            ctx.fillText(line.length > 42 ? line.slice(0, 40) + '…' : line, x, yy);
+            yy += lineH;
+          }
+          return yy;
+        };
+
+        // 4 & 5. Adaptive Structure: Portrait Split Layout vs Landscape/Square Stacked Layout
+        if (isPortraitLayout) {
+          // Left: Tall full-height photo frame (500 x 706)
+          drawFullProductFrame(82, 178, 500, 706);
+
+          // Category pill top-left on photo
+          ctx.font = '800 20px "Spline Sans", Arial, sans-serif';
+          const catW = Math.min(300, ctx.measureText(catLabel).width + 40);
+          roundRect(102, 198, catW, 42, 21);
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+          ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.fillText(catLabel, 122, 226);
+
+          // Right column: Price, Title, Location, Seller
+          const rx = 610, rw = 384;
+          ctx.font = '900 44px "Spline Sans", Arial, sans-serif';
+          const pW = Math.min(rw, ctx.measureText(priceText).width + 52);
+          const priceGrad = ctx.createLinearGradient(rx, 186, rx + pW, 256);
+          priceGrad.addColorStop(0, theme.cta1);
+          priceGrad.addColorStop(1, '#059669');
+          roundRect(rx, 186, pW, 70, 22);
+          ctx.fillStyle = priceGrad;
+          ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.fillText(priceText, rx + 26, 237);
+
+          ctx.fillStyle = '#0f172a';
+          ctx.font = '900 38px "Spline Sans", Arial, sans-serif';
+          const afterTitleY = drawWrappedText(l.title || 'Amazing Local Deal', rx, 320, rw, 48, 4);
+
+          ctx.fillStyle = '#475569';
+          ctx.font = '700 24px "Spline Sans", Arial, sans-serif';
+          drawWrappedText('📍 ' + locText, rx, Math.max(afterTitleY + 24, 520), rw, 34, 2);
+
+          if (l.seller_name) {
+            roundRect(rx, 630, rw, 76, 20);
+            ctx.fillStyle = '#f1f5f9';
+            ctx.fill();
+            ctx.fillStyle = '#0f172a';
+            ctx.font = '800 24px "Spline Sans", Arial, sans-serif';
+            ctx.fillText('👤 ' + String(l.seller_name).slice(0, 22), rx + 20, 676);
+          }
+
+          roundRect(rx, 730, rw, 154, 22);
+          ctx.fillStyle = '#f8fafc';
+          ctx.fill();
+          ctx.fillStyle = '#0f172a';
+          ctx.font = '800 22px "Spline Sans", Arial, sans-serif';
+          ctx.fillText('⚡ Instant Chat & Deal', rx + 20, 776);
+          ctx.fillStyle = '#475569';
+          ctx.font = '600 20px "Spline Sans", Arial, sans-serif';
+          ctx.fillText('Verified local buyer & seller', rx + 20, 814);
+          ctx.fillText('network across India.', rx + 20, 844);
+        } else {
+          // Landscape / Square Stacked Layout (916 x 520 full-contain frame)
+          drawFullProductFrame(82, 178, 916, 520);
+
+          // Category Pill top-left of photo
+          ctx.font = '800 21px "Spline Sans", Arial, sans-serif';
+          const catW = Math.min(340, ctx.measureText(catLabel).width + 44);
+          roundRect(106, 202, catW, 44, 22);
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+          ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.fillText(catLabel, 128, 231);
+
+          // Neon Price Pill bottom-left of photo
+          ctx.font = '900 46px "Spline Sans", Arial, sans-serif';
+          const pW = Math.min(440, ctx.measureText(priceText).width + 58);
+          const priceGrad = ctx.createLinearGradient(106, 610, 106 + pW, 678);
+          priceGrad.addColorStop(0, '#059669');
+          priceGrad.addColorStop(1, '#0d9488');
+          roundRect(106, 610, pW, 68, 20);
+          ctx.fillStyle = priceGrad;
+          ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.fillText(priceText, 134, 660);
+
+          // Title & Metadata
+          ctx.fillStyle = '#0f172a';
+          ctx.font = '900 44px "Spline Sans", Arial, sans-serif';
+          drawWrappedText(l.title || 'Amazing Local Deal', 90, 762, 880, 54, 2);
+
+          ctx.fillStyle = '#475569';
+          ctx.font = '700 26px "Spline Sans", Arial, sans-serif';
+          ctx.fillText('📍 ' + locText + (l.seller_name ? '   •   👤 ' + l.seller_name : ''), 90, 886);
+        }
+
+        // High-Converting Gen-Z Subscription Banner inside card (dynamic category gradient)
         const subGrad = ctx.createLinearGradient(90, 916, 990, 1014);
-        subGrad.addColorStop(0, '#7c3aed');
-        subGrad.addColorStop(0.55, '#ec4899');
-        subGrad.addColorStop(1, '#f97316');
+        subGrad.addColorStop(0, theme.cta1);
+        subGrad.addColorStop(0.55, theme.cta2);
+        subGrad.addColorStop(1, theme.cta3);
         roundRect(90, 916, 900, 98, 24);
         ctx.fillStyle = subGrad;
         ctx.fill();
