@@ -279,18 +279,28 @@ function recordTransaction(array $user): void {
         $leadCredits = isset($planDef['leadCredits'])
             ? (int)$planDef['leadCredits']
             : (int)($leadCreditsMap[$planId] ?? 0);
+        $boostCreditsMap = [
+            'growth'   => 5,
+            'business' => 15,
+            'pro'      => 9999,
+        ];
+        $boostCredits = isset($planDef['boostCredits'])
+            ? (int)$planDef['boostCredits']
+            : (int)($boostCreditsMap[$planId] ?? 0);
         try { $db->exec("ALTER TABLE user_quotas ADD COLUMN lead_credits INT NOT NULL DEFAULT 0"); } catch (\Throwable $e) {}
+        try { $db->exec("ALTER TABLE user_quotas ADD COLUMN boost_credits INT NOT NULL DEFAULT 0"); } catch (\Throwable $e) {}
         $db->prepare(
-            'INSERT INTO user_quotas (user_id, ads_remaining, total_granted, plan_id, plan_name, expires_at, lead_credits)
-             VALUES (?, ?, ?, ?, ?, ?, ?)
+            'INSERT INTO user_quotas (user_id, ads_remaining, total_granted, plan_id, plan_name, expires_at, lead_credits, boost_credits)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
              ON DUPLICATE KEY UPDATE
                ads_remaining = ads_remaining + VALUES(ads_remaining),
                total_granted = total_granted + VALUES(total_granted),
                plan_id       = VALUES(plan_id),
                plan_name     = VALUES(plan_name),
                lead_credits  = CASE WHEN VALUES(plan_id) = \'pro\' THEN 9999 ELSE lead_credits + VALUES(lead_credits) END,
+               boost_credits = CASE WHEN VALUES(plan_id) = \'pro\' THEN 9999 ELSE boost_credits + VALUES(boost_credits) END,
                expires_at    = GREATEST(IFNULL(expires_at, \'2000-01-01\'), VALUES(expires_at))'
-        )->execute([(int)$user['id'], $ads, $ads, $planId, $planName, $expires, $leadCredits]);
+        )->execute([(int)$user['id'], $ads, $ads, $planId, $planName, $expires, $leadCredits, $boostCredits]);
     }
 
     jsonOk([

@@ -7,6 +7,8 @@
 require_once __DIR__ . '/config.php';
 header('Content-Type: application/json; charset=UTF-8');
 
+requireAdmin();
+
 try {
     $db = getDB();
     $updates = [];
@@ -211,41 +213,30 @@ try {
     try {
         $db->exec("ALTER TABLE user_quotas ADD COLUMN lead_credits INT NOT NULL DEFAULT 0");
     } catch (\Throwable $e) {}
-    $updates['wanted_unlocks'] = "Verified wanted_unlocks table & user_quotas.lead_credits";
+    try {
+        $db->exec("ALTER TABLE user_quotas ADD COLUMN boost_credits INT NOT NULL DEFAULT 0");
+    } catch (\Throwable $e) {}
+    $updates['wanted_unlocks'] = "Verified wanted_unlocks table & user_quotas.lead_credits / boost_credits";
 
     // 6f. Ensure default plan_config in system_settings if empty
     $currPlans = $db->query("SELECT setting_value FROM system_settings WHERE setting_key = 'plan_config'")->fetchColumn();
     if (empty($currPlans) || $currPlans === 'null') {
         $defaultPlans = json_encode([
-            ['id' => 'monthly_free', 'name' => 'Free', 'price' => 0, 'ads' => 1, 'days' => 30, 'features' => ['1 active ad', 'Standard listing', '30-day validity', 'Basic support', 'Community access']],
-            ['id' => 'starter', 'name' => 'Starter', 'price' => 149, 'ads' => 10, 'days' => 30, 'features' => ['10 active ads', 'Featured badge ✨', '30-day validity', 'Priority support', 'Push notifications', 'Basic analytics']],
-            ['id' => 'growth', 'name' => 'Growth', 'price' => 299, 'ads' => 25, 'days' => 45, 'features' => ['25 active ads', 'Top placement 🔝', '45-day validity', 'Boost credits (5/mo)', 'Full analytics', 'Priority support', 'Story ads']],
-            ['id' => 'business', 'name' => 'Business', 'price' => 599, 'ads' => 50, 'days' => 60, 'features' => ['50 active ads', 'Top placement & Story ads', '60-day validity', 'Boost credits (15/mo)', 'VIP support', 'Verified seller badge']],
-            ['id' => 'pro', 'name' => 'Pro Seller', 'price' => 999, 'ads' => 100, 'days' => 90, 'features' => ['100 active ads', 'Homepage Showcase ✨', '90-day validity', 'Boost credits (30/mo)', 'Dedicated account manager', 'Unlimited edits & renewals']],
-            ['id' => 'extra_ad', 'name' => 'Single Extra Ad', 'price' => 19, 'ads' => 1, 'days' => 30, 'features' => ['1 additional active ad slot', '30-day validity']],
-            ['id' => 'renewal', 'name' => 'Ad Renewal', 'price' => 16, 'ads' => 1, 'days' => 30, 'features' => ['Extend existing listing for 30 days']]
+            ['id' => 'monthly_free', 'name' => 'Monthly Free',  'price' => 0,   'ads' => 1,   'days' => 30, 'leadCredits' => 0,    'boostCredits' => 0],
+            ['id' => 'extra_ad',     'name' => 'Extra Ad',      'price' => 19,  'ads' => 1,   'days' => 30, 'leadCredits' => 0,    'boostCredits' => 0],
+            ['id' => 'starter',      'name' => 'Starter Pack',  'price' => 149, 'ads' => 10,  'days' => 30, 'leadCredits' => 2,    'boostCredits' => 0],
+            ['id' => 'growth',       'name' => 'Growth Pack',   'price' => 299, 'ads' => 25,  'days' => 45, 'leadCredits' => 5,    'boostCredits' => 5],
+            ['id' => 'business',     'name' => 'Business Pack', 'price' => 599, 'ads' => 50,  'days' => 60, 'leadCredits' => 15,   'boostCredits' => 15],
+            ['id' => 'pro',          'name' => 'Pro Pack',      'price' => 999, 'ads' => 100, 'days' => 90, 'leadCredits' => 9999, 'boostCredits' => 9999],
         ], JSON_UNESCAPED_UNICODE);
         $db->prepare("INSERT INTO system_settings (setting_key, setting_value) VALUES ('plan_config', ?) ON DUPLICATE KEY UPDATE setting_value = ?")->execute([$defaultPlans, $defaultPlans]);
         $updates['plan_config'] = "Populated default plan_config";
     }
 
-    // 7. Make founder user admin if not already, activate all users and clear rate limits
+    // 7. Ensure founder user is admin
     $adminStmt = $db->prepare("UPDATE users SET role = 'admin', is_verified = 1, is_active = 1 WHERE email = 'phanikumar.isep@gmail.com' OR id = 7");
     $adminStmt->execute();
     $updates['founder_admin'] = "Ensured founder account is admin & verified (affected: {$adminStmt->rowCount()})";
-
-    $db->exec("UPDATE users SET is_verified = 1, is_active = 1");
-    try { $db->exec("DELETE FROM rate_limits"); } catch (\Throwable $e) {}
-    $updates['rate_limits'] = "Cleared all rate limits and ensured all accounts are active & verified";
-
-    // 7b. Ensure dedicated verification bot account exists
-    $testPass = password_hash('TestBot@123', PASSWORD_BCRYPT);
-    $db->prepare("
-        INSERT INTO users (id, name, email, phone, password_hash, role, is_active, is_verified)
-        VALUES (9999, 'Verification Bot', 'test.bot@zipzapzoi.com', '9000000000', ?, 'admin', 1, 1)
-        ON DUPLICATE KEY UPDATE role = 'admin', password_hash = VALUES(password_hash), is_active = 1, is_verified = 1
-    ")->execute([$testPass]);
-    $updates['test_bot'] = "Verified test bot account";
 
     // Diagnostic for reports tables
     $reportCols = $db->query("SHOW COLUMNS FROM reports")->fetchAll(PDO::FETCH_COLUMN);

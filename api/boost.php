@@ -25,15 +25,17 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') jsonError('Method not allowed', 405);
 $user = requireAuth();
 $b    = getBody();
 
-$listingId  = (int)($b['listing_id']          ?? 0);
-$boostDays  = (int)($b['boost_days']           ?? 0);
-$paymentId  = clean($b['razorpay_payment_id'] ?? '');
-$orderId    = clean($b['razorpay_order_id']   ?? '');
-$signature  = clean($b['razorpay_signature']  ?? '');
+$listingId      = (int)($b['listing_id']          ?? 0);
+$boostDays      = (int)($b['boost_days']           ?? 0);
+$useBoostCredit = !empty($b['use_boost_credit']);
+$paymentId      = clean($b['razorpay_payment_id'] ?? '');
+$orderId        = clean($b['razorpay_order_id']   ?? '');
+$signature      = clean($b['razorpay_signature']  ?? '');
 
 if (!$listingId)  jsonError('listing_id is required.');
+if ($useBoostCredit && !$boostDays) $boostDays = 7;
 if (!in_array($boostDays, [1, 7, 30])) jsonError('Invalid boost duration. Choose 1, 7, or 30 days.');
-if (!$paymentId || !$orderId || !$signature) jsonError('Payment details are incomplete.');
+if (!$useBoostCredit && (!$paymentId || !$orderId || !$signature)) jsonError('Payment details are incomplete.');
 
 $db = getDB();
 
@@ -74,53 +76,76 @@ if ($expiresAt > 0 && $expiresAt < time()) {
     jsonError('This listing has expired. Renew it first before boosting.');
 }
 
-// ── 4. Verify Razorpay signature ──────────────────────────────────
-if (!verifyRazorpaySignature($orderId, $paymentId, $signature)) {
-    error_log("Boost sig mismatch: listing={$listingId} user={$user['id']} payment={$paymentId}");
-    jsonError('Payment verification failed. Please contact support.', 422);
-}
+$usedCredit = false;
+if ($useBoostCredit) {
+    $boostDays = 7; // 1 boost credit = 7-day featured boost
+    $qStmt = $db->prepare("SELECT plan_id, IFNULL(boost_credits, 0) AS boost_credits, expires_at FROM user_quotas WHERE user_id = ?");
+    $qStmt->execute([$user['id']]);
+    $qRow = $qStmt->fetch();
+    $notExpired = $qRow && (empty($qRow['expires_at']) || strtotime($qRow['expires_at']) > time());
+    $isPro = $qRow && $qRow['plan_id'] === 'pro' && $notExpired;
+    $credits = $qRow ? (int)$qRow['boost_credits'] : 0;
 
-// ── 5. Replay protection ──────────────────────────────────────────
-$dup = $db->prepare('SELECT id FROM transactions WHERE razorpay_payment_id = ?');
-$dup->execute([$paymentId]);
-if ($dup->fetch()) {
-    error_log("Boost replay: listing={$listingId} payment={$paymentId}");
-    jsonError('This payment has already been used.', 409);
-}
-
-// ── 6. Verify amount via Razorpay API ─────────────────────────────
-$expectedPaise = $expectedAmount * 100;
-$keys   = getRazorpayKeys();
-$keyId  = $keys['razorpay_key']    ?? '';
-$secret = $keys['razorpay_secret'] ?? '';
-
-if ($keyId && $secret) {
-    $ch = curl_init("https://api.razorpay.com/v1/payments/{$paymentId}");
-    curl_setopt_array($ch, [
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_USERPWD        => "$keyId:$secret",
-        CURLOPT_HTTPHEADER     => ['Content-Type: application/json'],
-        CURLOPT_TIMEOUT        => 10,
-    ]);
-    $rpBody = curl_exec($ch);
-    $rpErr  = curl_error($ch);
-    curl_close($ch);
-
-    if ($rpErr) {
-        error_log("Boost Razorpay API error: $rpErr");
-        jsonError('Could not verify payment with Razorpay. Please try again.');
+    if ($isPro) {
+        $usedCredit = true;
+    } elseif ($credits > 0 && $notExpired) {
+        $db->prepare("UPDATE user_quotas SET boost_credits = GREATEST(0, boost_credits - 1) WHERE user_id = ? AND boost_credits > 0")->execute([$user['id']]);
+        $usedCredit = true;
+    } else {
+        jsonError('No boost credits remaining. Please pay via Razorpay or upgrade your plan.', 402);
     }
-
-    $rp = json_decode($rpBody, true);
-    if (!$rp || !in_array($rp['status'] ?? '', ['captured', 'authorized'])) {
-        jsonError('Payment has not been captured yet. Complete payment first.');
-    }
-    if ((int)($rp['amount'] ?? 0) < $expectedPaise) {
-        error_log("Boost underpayment: paid={$rp['amount']} expected={$expectedPaise} listing={$listingId}");
-        jsonError("Incorrect boost payment. Expected ₹{$expectedAmount} for {$boostDays}-day boost.", 422);
-    }
+    $expectedAmount = 0;
+    $paymentId = 'CREDIT-BOOST-' . $user['id'] . '-' . time();
+    $orderId   = 'CREDIT';
 } else {
-    error_log("ZZZ Boost: Razorpay keys not set. Proceeding without amount verify. Listing:{$listingId}");
+    // ── 4. Verify Razorpay signature ──────────────────────────────────
+    if (!verifyRazorpaySignature($orderId, $paymentId, $signature)) {
+        error_log("Boost sig mismatch: listing={$listingId} user={$user['id']} payment={$paymentId}");
+        jsonError('Payment verification failed. Please contact support.', 422);
+    }
+
+    // ── 5. Replay protection ──────────────────────────────────────────
+    $dup = $db->prepare('SELECT id FROM transactions WHERE razorpay_payment_id = ?');
+    $dup->execute([$paymentId]);
+    if ($dup->fetch()) {
+        error_log("Boost replay: listing={$listingId} payment={$paymentId}");
+        jsonError('This payment has already been used.', 409);
+    }
+
+    // ── 6. Verify amount via Razorpay API ─────────────────────────────
+    $expectedPaise = (int)round($expectedAmount * 100);
+    $keys   = getRazorpayKeys();
+    $keyId  = $keys['razorpay_key']    ?? '';
+    $secret = $keys['razorpay_secret'] ?? '';
+
+    if ($keyId && $secret) {
+        $ch = curl_init("https://api.razorpay.com/v1/payments/{$paymentId}");
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_USERPWD        => "$keyId:$secret",
+            CURLOPT_HTTPHEADER     => ['Content-Type: application/json'],
+            CURLOPT_TIMEOUT        => 10,
+        ]);
+        $rpBody = curl_exec($ch);
+        $rpErr  = curl_error($ch);
+        curl_close($ch);
+
+        if ($rpErr) {
+            error_log("Boost Razorpay API error: $rpErr");
+            jsonError('Could not verify payment with Razorpay. Please try again.');
+        }
+
+        $rp = json_decode($rpBody, true);
+        if (!$rp || !in_array($rp['status'] ?? '', ['captured', 'authorized'])) {
+            jsonError('Payment has not been captured yet. Complete payment first.');
+        }
+        if ((int)($rp['amount'] ?? 0) < $expectedPaise) {
+            error_log("Boost underpayment: paid={$rp['amount']} expected={$expectedPaise} listing={$listingId}");
+            jsonError("Incorrect boost payment. Expected ₹{$expectedAmount} for {$boostDays}-day boost.", 422);
+        }
+    } else {
+        error_log("ZZZ Boost: Razorpay keys not set. Proceeding without amount verify. Listing:{$listingId}");
+    }
 }
 
 // ── 7. All checks passed — apply boost ───────────────────────────
@@ -165,16 +190,17 @@ try {
 
 $db->prepare(
     'INSERT INTO transactions
-     (user_id, plan_id, plan_name, amount, razorpay_payment_id, razorpay_order_id, status)
-     VALUES (?, ?, ?, ?, ?, ?, ?)'
+     (user_id, plan_id, plan_name, amount, razorpay_payment_id, razorpay_order_id, status, payment_method)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
 )->execute([
     (int)$user['id'],
     "boost_{$boostDays}d",
-    "Ad Boost ({$boostDays} Day" . ($boostDays > 1 ? 's' : '') . ") — ₹{$expectedAmount}",
+    $usedCredit ? "Ad Boost (7 Days) — Plan Credit" : "Ad Boost ({$boostDays} Day" . ($boostDays > 1 ? 's' : '') . ") — ₹{$expectedAmount}",
     $expectedAmount,
     $paymentId,
     $orderId,
     'success',
+    $usedCredit ? 'boost_credit' : 'razorpay',
 ]);
 
 jsonOk([

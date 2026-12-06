@@ -205,6 +205,7 @@ input:checked + .toggle-slider:before{transform:translateX(20px);}
     <div class="settings-row" onclick="openModal('siteModal')"><div class="s-icon"><span class="material-symbols-outlined mi">language</span></div><div class="s-body"><div class="s-title">Site Identity</div><div class="s-sub">Name, tagline, contact</div></div><span class="material-symbols-outlined" style="color:var(--muted);font-size:18px">chevron_right</span></div>
           <div class="settings-row" onclick="openModal('listingModal')"><div class="s-icon"><span class="material-symbols-outlined mi">inventory_2</span></div><div class="s-body"><div class="s-title">Listing Config</div><div class="s-sub">Expiry, upload limits</div></div><span class="material-symbols-outlined" style="color:var(--muted);font-size:18px">chevron_right</span></div>
       <div class="settings-row" onclick="openModal('schemaModal')"><div class="s-icon" style="background:rgba(168,85,247,.15)"><span class="material-symbols-outlined mi" style="color:#a855f7">category</span></div><div class="s-body"><div class="s-title">Manage Categories</div><div class="s-sub">Add/Remove schema categories</div></div><span class="material-symbols-outlined" style="color:var(--muted);font-size:18px">chevron_right</span></div>
+      <div class="settings-row" onclick="openModal('pricingModal')"><div class="s-icon" style="background:rgba(16,185,129,.15)"><span class="material-symbols-outlined mi" style="color:#10b981">payments</span></div><div class="s-body"><div class="s-title">Plans &amp; Featured Pricing</div><div class="s-sub">Edit plan prices, ads, days &amp; boosts</div></div><span class="material-symbols-outlined" style="color:var(--muted);font-size:18px">chevron_right</span></div>
     <div class="settings-row"><div class="s-icon"><span class="material-symbols-outlined mi">auto_awesome</span></div><div class="s-body"><div class="s-title">Auto-Approve Listings</div><div class="s-sub">Skip manual review</div></div><label class="toggle"><input type="checkbox" id="autoApproveToggle" onchange="saveAutoApprove(this.checked)"><span class="toggle-slider"></span></label></div>
   </div>
   <div class="settings-section">
@@ -257,6 +258,7 @@ input:checked + .toggle-slider:before{transform:translateX(20px);}
 <div class="modal-overlay" id="pwdModal"><div class="modal-sheet"><div class="modal-handle"></div><div class="modal-title">Change Password</div><div class="form-group"><label class="form-label">New Password</label><input class="form-input" type="password" id="newPwd" placeholder="Min 8 characters"></div><div class="form-group"><label class="form-label">Confirm Password</label><input class="form-input" type="password" id="confPwd" placeholder="Re-enter password"></div><div style="display:flex;gap:10px;margin-top:6px;"><button class="btn btn-ghost" onclick="closeModal('pwdModal')" style="flex:1">Cancel</button><button class="btn btn-primary" onclick="doChangePwd()" style="flex:1">Update</button></div></div></div>
 <div class="modal-overlay" id="siteModal"><div class="modal-sheet"><div class="modal-handle"></div><div class="modal-title">Site Identity</div><div class="form-group"><label class="form-label">Site Name</label><input class="form-input" id="cfgSiteName" placeholder="ZipZapZoi Classifieds"></div><div class="form-group"><label class="form-label">Tagline</label><input class="form-input" id="cfgTagline" placeholder="Buy and Sell Everything"></div><div class="form-group"><label class="form-label">Support Email</label><input class="form-input" type="email" id="cfgSupportEmail" placeholder="support@zipzapzoi.com"></div><div style="display:flex;gap:10px;margin-top:6px;"><button class="btn btn-ghost" onclick="closeModal('siteModal')" style="flex:1">Cancel</button><button class="btn btn-primary" onclick="saveSiteIdentity()" style="flex:1">Save</button></div></div></div>
 <div class="modal-overlay" id="listingModal"><div class="modal-sheet"><div class="modal-handle"></div><div class="modal-title">Listing Config</div><div class="form-group"><label class="form-label">Listing Expiry (days)</label><input class="form-input" type="number" id="cfgExpiry" placeholder="60"></div><div class="form-group"><label class="form-label">Max Upload (MB)</label><input class="form-input" type="number" id="cfgUploadSize" placeholder="5"></div><div class="form-group"><label class="form-label">Max Images per Listing</label><input class="form-input" type="number" id="cfgMaxImages" placeholder="10"></div><div style="display:flex;gap:10px;margin-top:6px;"><button class="btn btn-ghost" onclick="closeModal('listingModal')" style="flex:1">Cancel</button><button class="btn btn-primary" onclick="saveListingConfig()" style="flex:1">Save</button></div></div></div>
+<div class="modal-overlay" id="pricingModal"><div class="modal-sheet"><div class="modal-handle"></div><div class="modal-title">Plans &amp; Featured Pricing</div><div style="max-height:55vh;overflow-y:auto;padding-right:4px"><div id="mobilePlansList" style="display:flex;flex-direction:column;gap:10px;margin-bottom:14px"></div><div style="border-top:1px solid var(--border);padding-top:12px;margin-bottom:10px"><div class="form-label" style="margin-bottom:8px">Featured Boost Prices (₹)</div><div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px"><div><label class="form-label">1 Day</label><input class="form-input" type="number" id="mFeat1d" value="29"></div><div><label class="form-label">7 Days</label><input class="form-input" type="number" id="mFeat7d" value="149"></div><div><label class="form-label">30 Days</label><input class="form-input" type="number" id="mFeat30d" value="399"></div></div></div></div><div style="display:flex;gap:10px;margin-top:6px;"><button class="btn btn-ghost" onclick="closeModal('pricingModal')" style="flex:1">Cancel</button><button class="btn btn-primary" onclick="saveMobilePricing()" style="flex:1">Save All</button></div></div></div>
 <div class="modal-overlay" id="listingDetailModal"><div class="modal-sheet"><div class="modal-handle"></div><div id="listingDetailContent"></div></div></div>
 <div class="modal-overlay" id="userDetailModal"><div class="modal-sheet"><div class="modal-handle"></div><div id="userDetailContent"></div></div></div>
 
@@ -318,6 +320,9 @@ function openModal(id){
     document.getElementById('cfgUploadSize').value = window._siteSettings.max_upload_mb || '';
     document.getElementById('cfgMaxImages').value = window._siteSettings.max_images_per_listing || '';
   }
+  if (id === 'pricingModal') {
+    loadMobilePricing();
+  }
   document.getElementById(id).classList.add('open');
 }
 function closeModal(id){document.getElementById(id).classList.remove('open');}
@@ -363,6 +368,52 @@ async function doChangePwd(){var pwd=document.getElementById('newPwd').value;var
 async function saveSiteIdentity(){var r=await api('/api/admin/settings.php','POST',{settings:{site_name:document.getElementById('cfgSiteName').value,site_tagline:document.getElementById('cfgTagline').value,support_email:document.getElementById('cfgSupportEmail').value}});if(r&&r.success){toast('Saved!');closeModal('siteModal');}else toast((r&&r.error)||'Error','error');}
 async function saveListingConfig(){var r=await api('/api/admin/settings.php','POST',{settings:{listing_expiry_days:document.getElementById('cfgExpiry').value,max_upload_mb:document.getElementById('cfgUploadSize').value,max_images_per_listing:document.getElementById('cfgMaxImages').value}});if(r&&r.success){toast('Saved!');closeModal('listingModal');}else toast((r&&r.error)||'Error','error');}
 async function saveAutoApprove(val){await api('/api/admin/settings.php','POST',{settings:{auto_approve_listings:val?'1':'0'}});toast(val?'Auto-approve enabled':'Auto-approve disabled');}
+var _mobilePlans=[];
+function loadMobilePricing(){
+  var s=window._siteSettings||{};
+  try{_mobilePlans=s.plan_config?JSON.parse(s.plan_config):[];}catch(e){_mobilePlans=[];}
+  if(!_mobilePlans.length){
+    _mobilePlans=[
+      {id:'monthly_free',name:'Monthly Free',price:0,ads:1,days:30,leadCredits:0,boostCredits:0},
+      {id:'extra_ad',name:'Extra Ad',price:19,ads:1,days:30,leadCredits:0,boostCredits:0},
+      {id:'starter',name:'Starter Pack',price:149,ads:10,days:30,leadCredits:2,boostCredits:0},
+      {id:'growth',name:'Growth Pack',price:299,ads:25,days:45,leadCredits:5,boostCredits:5},
+      {id:'business',name:'Business Pack',price:599,ads:50,days:60,leadCredits:15,boostCredits:15},
+      {id:'pro',name:'Pro Pack',price:999,ads:100,days:90,leadCredits:9999,boostCredits:9999}
+    ];
+  }
+  try{
+    var fp=s.featured_prices?JSON.parse(s.featured_prices):{};
+    if(fp.feat1d)document.getElementById('mFeat1d').value=fp.feat1d;
+    if(fp.feat7d)document.getElementById('mFeat7d').value=fp.feat7d;
+    if(fp.feat30d)document.getElementById('mFeat30d').value=fp.feat30d;
+  }catch(e){}
+  var con=document.getElementById('mobilePlansList');
+  con.innerHTML=_mobilePlans.map(function(p,i){
+    return '<div style="border:1px solid var(--border);border-radius:12px;padding:10px">'
+      +'<div style="font-weight:700;font-size:13px;margin-bottom:6px">'+esc(p.name||p.id)+' <span style="color:var(--muted);font-size:11px">('+esc(p.id)+')</span></div>'
+      +'<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px">'
+      +'<div><label class="form-label">Price ₹</label><input class="form-input" type="number" data-mi="'+i+'" data-mf="price" value="'+(p.price||0)+'"></div>'
+      +'<div><label class="form-label">Ads</label><input class="form-input" type="number" data-mi="'+i+'" data-mf="ads" value="'+(p.ads||0)+'"></div>'
+      +'<div><label class="form-label">Days</label><input class="form-input" type="number" data-mi="'+i+'" data-mf="days" value="'+(p.days||30)+'"></div>'
+      +'</div></div>';
+  }).join('');
+  con.querySelectorAll('input').forEach(function(inp){
+    inp.addEventListener('input',function(){
+      var i=parseInt(inp.dataset.mi,10),f=inp.dataset.mf;
+      if(!isNaN(i)&&f)_mobilePlans[i][f]=parseFloat(inp.value)||0;
+    });
+  });
+}
+async function saveMobilePricing(){
+  var fp={feat1d:parseFloat(document.getElementById('mFeat1d').value)||29,feat7d:parseFloat(document.getElementById('mFeat7d').value)||149,feat30d:parseFloat(document.getElementById('mFeat30d').value)||399};
+  var r=await api('/api/admin/settings.php','POST',{settings:{plan_config:JSON.stringify(_mobilePlans),featured_prices:JSON.stringify(fp)}});
+  if(r&&r.success){
+    if(window._siteSettings){window._siteSettings.plan_config=JSON.stringify(_mobilePlans);window._siteSettings.featured_prices=JSON.stringify(fp);}
+    toast('Plans & pricing updated!');
+    closeModal('pricingModal');
+  }else toast((r&&r.error)||'Error saving pricing','error');
+}
 function handleLogout(){if(!confirm('Sign out of admin?'))return;localStorage.removeItem('zipzapzoi_token');sessionStorage.removeItem('zipzapzoi_token');localStorage.removeItem('zipzapzoi_current_user');localStorage.removeItem('zzz_user');window.location.href=BASE+'/Login%20Page.html';}
   let mobileSchemaBrain = {categories:[], subcategories:[], fields:[]};
   

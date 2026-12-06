@@ -1541,6 +1541,16 @@
       // Render boost modal listing info
       document.getElementById('boostListingTitle').textContent = item.title;
       document.getElementById('boostListingCat').textContent = item.category + ' · ' + (item.location_city || 'India');
+      const bCredits = (currentUser && currentUser.quota && currentUser.quota.boost_credits) ? parseInt(currentUser.quota.boost_credits, 10) : 0;
+      const creditBtn = document.getElementById('boostCreditBtn');
+      if (creditBtn) {
+        if (bCredits > 0) {
+          creditBtn.classList.remove('hidden');
+          creditBtn.textContent = bCredits >= 9999 ? '⚡ Boost Free (Pro Unlimited)' : `⚡ Use 1 Free Boost Credit (${bCredits} left · 7 Days)`;
+        } else {
+          creditBtn.classList.add('hidden');
+        }
+      }
       selectBoostDuration(7);
       const modal = document.getElementById('boostModal');
       modal.classList.remove('hidden');
@@ -1573,6 +1583,32 @@
       document.getElementById('boostPayBtn').textContent = `⚡ Boost for ₹${total}`;
     }
     window.selectBoostDuration = selectBoostDuration;
+
+    async function useBoostCredit() {
+      if (!_boostListingId) return;
+      const btn = document.getElementById('boostCreditBtn');
+      if (btn) { btn.disabled = true; btn.textContent = 'Applying Boost Credit...'; }
+      try {
+        const res = await fetch('/api/boost.php', {
+          method: 'POST',
+          headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+          credentials: 'include',
+          body: JSON.stringify({ listing_id: _boostListingId, boost_days: 7, use_boost_credit: true })
+        });
+        const data = await res.json();
+        if (data.success) {
+          closeBoostModal();
+          showToast(data.data?.message || '⚡ Listing Boosted using Plan Credit!', 'success');
+          loadDashboard();
+        } else {
+          showToast(data.error || 'Could not apply boost credit.', 'error');
+        }
+      } catch(e) {
+        showToast('Network error applying boost credit.', 'error');
+      }
+      if (btn) { btn.disabled = false; }
+    }
+    window.useBoostCredit = useBoostCredit;
 
     async function initiateBoostPayment() {
       if (!_boostListingId || !_boostDays) return;
@@ -2233,6 +2269,12 @@
         </div>
       </div>
 
+      <!-- Free Boost Credit Button (shown when user has boost credits) -->
+      <button id="boostCreditBtn" onclick="useBoostCredit()"
+              class="hidden w-full mb-3 bg-primary hover:bg-green-700 text-white font-black py-3.5 rounded-2xl shadow-lg transition-all active:scale-[0.98] text-base flex items-center justify-center gap-2 disabled:opacity-60">
+        ⚡ Use 1 Free Boost Credit (7 Days)
+      </button>
+
       <!-- Pay Button -->
       <button id="renewPayBtn" onclick="initiateRenewalPayment()"
               class="w-full bg-gradient-to-r from-red-500 to-orange-500 hover:from-red-600 hover:to-orange-600 text-white font-black py-4 rounded-2xl shadow-lg transition-all active:scale-[0.98] text-lg flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed">
@@ -2324,6 +2366,12 @@
           Secure payment via <strong>Razorpay</strong>
         </div>
       </div>
+
+      <!-- Free Boost Credit Button (shown when user has boost credits) -->
+      <button id="boostCreditBtn" onclick="useBoostCredit()"
+              class="hidden w-full mb-3 bg-primary hover:bg-green-700 text-white font-black py-3.5 rounded-2xl shadow-lg transition-all active:scale-[0.98] text-base flex items-center justify-center gap-2 disabled:opacity-60">
+        ⚡ Use 1 Free Boost Credit (7 Days)
+      </button>
 
       <!-- Pay Button -->
       <button id="boostPayBtn" onclick="initiateBoostPayment()"

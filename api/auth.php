@@ -253,7 +253,9 @@ function handleMe(): void {
 
     // â”€â”€ Quota â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     $qStmt = $db->prepare(
-        'SELECT ads_remaining, total_granted, plan_id, plan_name, expires_at
+        'SELECT ads_remaining, total_granted, plan_id, plan_name, expires_at,
+                IFNULL(lead_credits, 0) AS lead_credits,
+                IFNULL(boost_credits, 0) AS boost_credits
          FROM user_quotas WHERE user_id = ?'
     );
     $qStmt->execute([(int)$user['id']]);
@@ -264,6 +266,8 @@ function handleMe(): void {
         'plan_id'       => $quota['plan_id'],
         'plan_name'     => $quota['plan_name'],
         'expires_at'    => $quota['expires_at'],
+        'lead_credits'  => ($quota['plan_id'] === 'pro' && (empty($quota['expires_at']) || strtotime($quota['expires_at']) > time())) ? 9999 : (int)$quota['lead_credits'],
+        'boost_credits' => ($quota['plan_id'] === 'pro' && (empty($quota['expires_at']) || strtotime($quota['expires_at']) > time())) ? 9999 : (int)$quota['boost_credits'],
     ] : null;
 
     // â”€â”€ Listing Stats (aggregated) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
@@ -428,17 +432,40 @@ function handleVerifySensitiveOtp(array $b): void {
 }
 
 function handleSendOtp(array $body): void {
-    $phone = trim($body['phone'] ?? '');
-    if (!$phone) jsonError('Phone number required', 400);
-    $otp  = str_pad(random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+    $phone = preg_replace('/\D/', '', trim($body['phone'] ?? ''));
+    if (strlen($phone) < 10) jsonError('Valid 10-digit phone number required', 400);
+    $phone10 = substr($phone, -10);
+    $otp  = str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT);
     $exp  = date('Y-m-d H:i:s', strtotime('+10 minutes'));
     $db   = getDB();
     $db->prepare("INSERT INTO otp_tokens (phone, otp, expires_at) VALUES (?, ?, ?)
                   ON DUPLICATE KEY UPDATE otp = VALUES(otp), expires_at = VALUES(expires_at)")
-       ->execute([$phone, $otp, $exp]);
-    // TODO: Integrate SMS provider here. For now log to DB.
-    jsonOk(['message' => 'OTP sent successfully', // debug_otp removed for production security
-    ]);
+       ->execute([$phone10, $otp, $exp]);
+
+    // Optional SMS gateway integration via system_settings ('sms_api_key' for Fast2SMS)
+    try {
+        $smsKey = $db->query("SELECT setting_value FROM system_settings WHERE setting_key = 'sms_api_key'")->fetchColumn();
+        if (!empty($smsKey)) {
+            $ch = curl_init('https://www.fast2sms.com/dev/bulkV2');
+            curl_setopt_array($ch, [
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_POST           => true,
+                CURLOPT_TIMEOUT        => 8,
+                CURLOPT_HTTPHEADER     => ['authorization: ' . trim($smsKey), 'Content-Type: application/json'],
+                CURLOPT_POSTFIELDS     => json_encode([
+                    'route'            => 'otp',
+                    'variables_values' => $otp,
+                    'numbers'          => $phone10,
+                ]),
+            ]);
+            curl_exec($ch);
+            curl_close($ch);
+        }
+    } catch (\Throwable $e) {
+        error_log('[ZZZ OTP] SMS send error: ' . $e->getMessage());
+    }
+
+    jsonOk(['message' => 'OTP sent successfully']);
 }
 
 function handleUpdateFcm(array $b): void {
