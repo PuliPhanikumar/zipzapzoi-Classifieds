@@ -1711,10 +1711,12 @@ async function loadPricingTab() {
   }
   if (!_editablePlans?.length) {
     _editablePlans = [
-      {name:'Free',tag:'',price:0,ads:3,days:30,desc:'3 free listings for 30 days'},
-      {name:'Basic',tag:'Popular',price:99,ads:10,days:60,desc:'10 listings for 60 days'},
-      {name:'Pro',tag:'Best Value',price:299,ads:30,days:90,desc:'30 listings for 90 days'},
-      {name:'Business',tag:'',price:999,ads:100,days:180,desc:'100 listings for 6 months'}
+      {id:'monthly_free',name:'Monthly Free',tag:'Always Free',price:0,ads:1,days:30,leadCredits:0,desc:'Every user gets 1 free ad per month, always. Unlock buyer leads at ₹19/lead.'},
+      {id:'extra_ad',name:'Extra Ad',tag:'Best Value',price:19,ads:1,days:30,leadCredits:0,desc:'Need more visibility? Post extra ads for just ₹19.'},
+      {id:'starter',name:'Starter Pack',tag:'Popular',price:149,ads:10,days:30,leadCredits:2,desc:'10 ads (₹14.9/ad) + 2 FREE Buyer Lead Unlocks (worth ₹38).'},
+      {id:'growth',name:'Growth Pack',tag:'Most Popular',price:299,ads:25,days:45,leadCredits:5,desc:'25 ads (₹11.9/ad) + 5 FREE Buyer Lead Unlocks (worth ₹95).'},
+      {id:'business',name:'Business Pack',tag:'Business',price:599,ads:50,days:60,leadCredits:15,desc:'50 ads (₹11.9/ad) + 15 FREE Buyer Lead Unlocks (worth ₹285).'},
+      {id:'pro',name:'Pro Pack',tag:'Pro',price:999,ads:100,days:90,leadCredits:9999,desc:'100 ads (₹9.9/ad) + UNLIMITED Buyer Lead Unlocks & VIP support.'}
     ];
   }
   const rev = await apiGet('/api/admin/payments.php');
@@ -1748,7 +1750,8 @@ function renderPlanEditor() {
   });
 }
 function addPlan() {
-  _editablePlans.push({name:'New Plan',tag:'',price:199,ads:15,days:60,desc:'New plan description'});
+  const uid = 'plan_' + Date.now().toString(36);
+  _editablePlans.push({id:uid,name:'New Plan',tag:'',price:199,ads:15,days:60,leadCredits:0,desc:'New plan description'});
   renderPlanEditor();
 }
 function removePlan(i) {

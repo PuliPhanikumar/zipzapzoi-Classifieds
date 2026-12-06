@@ -46,6 +46,9 @@ function recordTransaction(array $user): void {
     error_log("ZZZ Txn: POST received. User:{$user['id']} Plan:$planId PayID:$rzpPaymentId OrderID:$rzpOrderId SigLen:" . strlen($rzpSignature));
 
     if (!$planId) jsonError('plan_id is required.');
+    if ($planId === 'renewal') {
+        jsonError('Listing renewal must be done on the expired listing from your Seller Dashboard.');
+    }
 
     $db = getDB();
 
@@ -56,19 +59,18 @@ function recordTransaction(array $user): void {
     if (empty($serverPlans)) {
         // Fallback plans if not set in DB
         $serverPlans = [
-            ['id' => 'monthly_free', 'price' => 0,   'ads' => 1,   'days' => 30],
-            ['id' => 'extra_ad',     'price' => 19,  'ads' => 1,   'days' => 30],
-            ['id' => 'renewal',      'price' => 16,  'ads' => 1,   'days' => 30],
-            ['id' => 'starter',      'price' => 149, 'ads' => 10,  'days' => 30],
-            ['id' => 'growth',       'price' => 299, 'ads' => 25,  'days' => 45],
-            ['id' => 'business',     'price' => 599, 'ads' => 50,  'days' => 60],
-            ['id' => 'pro',          'price' => 999, 'ads' => 100, 'days' => 90],
+            ['id' => 'monthly_free', 'name' => 'Monthly Free',  'price' => 0,   'ads' => 1,   'days' => 30, 'leadCredits' => 0],
+            ['id' => 'extra_ad',     'name' => 'Extra Ad',      'price' => 19,  'ads' => 1,   'days' => 30, 'leadCredits' => 0],
+            ['id' => 'starter',      'name' => 'Starter Pack',  'price' => 149, 'ads' => 10,  'days' => 30, 'leadCredits' => 2],
+            ['id' => 'growth',       'name' => 'Growth Pack',   'price' => 299, 'ads' => 25,  'days' => 45, 'leadCredits' => 5],
+            ['id' => 'business',     'name' => 'Business Pack', 'price' => 599, 'ads' => 50,  'days' => 60, 'leadCredits' => 15],
+            ['id' => 'pro',          'name' => 'Pro Pack',      'price' => 999, 'ads' => 100, 'days' => 90, 'leadCredits' => 9999],
         ];
     }
     
     $planDef = null;
     foreach ($serverPlans as $p) {
-        if ($p['id'] === $planId) {
+        if (($p['id'] ?? '') === $planId) {
             $planDef = $p;
             break;
         }
@@ -79,17 +81,18 @@ function recordTransaction(array $user): void {
         jsonError('Invalid plan selected. Plan ID: ' . $planId);
     }
     
-    $amount = (float)$planDef['price'];
-    $ads    = (int)$planDef['ads'];
-    $days   = (int)$planDef['days'];
-
-    $db = getDB();
+    $amount   = (float)$planDef['price'];
+    $ads      = (int)$planDef['ads'];
+    $days     = (int)($planDef['days'] ?? 30);
+    if (!$planName && !empty($planDef['name'])) {
+        $planName = clean($planDef['name']);
+    }
 
     $paymentMethod = clean($b['payment_method'] ?? '');
     $promoCode     = clean($b['promo_code'] ?? '');
     
-    // Apply promo code discount if provided
-    if ($paymentMethod === 'promo_code' && !empty($promoCode)) {
+    // Apply promo code discount if provided (either 100% free or partial discount)
+    if (!empty($promoCode)) {
         $promoConfig = $db->query("SELECT setting_value FROM system_settings WHERE setting_key = 'promo_codes'")->fetchColumn();
         $promoCodes  = $promoConfig ? json_decode($promoConfig, true) : [];
         $validCoupon = null;
@@ -108,8 +111,8 @@ function recordTransaction(array $user): void {
         }
         
         if ($validCoupon) {
-            $discountPct = (float)($validCoupon['discount'] ?? 100);
-            $amount = max(0, $amount - round($amount * $discountPct / 100));
+            $discountPct = min(100, max(0, (float)($validCoupon['discount'] ?? 100)));
+            $amount = max(0, round($amount - round($amount * $discountPct / 100, 2), 2));
         } else {
             jsonError('Invalid or expired promo code.');
         }
@@ -173,7 +176,14 @@ function recordTransaction(array $user): void {
 
         error_log("ZZZ Txn: Verification SUCCESS. Payment:$rzpPaymentId Status:$rpStatus");
 
-        // 3. Prevent replay: check this payment_id hasn't been used before
+        // 3. Verify paid amount matches expected server price (prevent underpayment tampering)
+        $expectedPaise = (int)round($amount * 100);
+        if ($apiOk && $paidPaise > 0 && $paidPaise < ($expectedPaise - 100)) {
+            error_log("ZZZ Txn: Underpayment. PaidPaise:$paidPaise ExpectedPaise:$expectedPaise User:{$user['id']} Payment:$rzpPaymentId");
+            jsonError("Payment amount mismatch. Expected ₹{$amount}.", 422);
+        }
+
+        // 4. Prevent replay: check this payment_id hasn't been used before
         $dup = $db->prepare('SELECT id FROM transactions WHERE razorpay_payment_id = ?');
         $dup->execute([$rzpPaymentId]);
         if ($dup->fetch()) {
@@ -181,10 +191,11 @@ function recordTransaction(array $user): void {
             jsonError('This payment has already been processed.', 409);
         }
 
-        // Use actual amount if provided in request body (e.g. 19 or GST inclusive)
-        if (isset($b['amount']) && is_numeric($b['amount']) && (float)$b['amount'] > 0) {
-            $amount = (float)$b['amount'];
+        // Record actual Razorpay paid amount if available, otherwise server-calculated $amount
+        if ($apiOk && $paidPaise > 0) {
+            $amount = round($paidPaise / 100, 2);
         }
+        $paymentMethod = 'razorpay';
     } else {
         // ── FREE TRANSACTION HANDLER ──────────────────────────────────
         // Supports: monthly_free plan, OR any paid plan made free by a 100% promo code
@@ -265,7 +276,9 @@ function recordTransaction(array $user): void {
             'business' => 15,
             'pro'      => 9999,
         ];
-        $leadCredits = (int)($leadCreditsMap[$planId] ?? 0);
+        $leadCredits = isset($planDef['leadCredits'])
+            ? (int)$planDef['leadCredits']
+            : (int)($leadCreditsMap[$planId] ?? 0);
         try { $db->exec("ALTER TABLE user_quotas ADD COLUMN lead_credits INT NOT NULL DEFAULT 0"); } catch (\Throwable $e) {}
         $db->prepare(
             'INSERT INTO user_quotas (user_id, ads_remaining, total_granted, plan_id, plan_name, expires_at, lead_credits)

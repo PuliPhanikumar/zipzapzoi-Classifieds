@@ -35,11 +35,22 @@ if (!$listingId)  jsonError('listing_id is required.');
 if (!in_array($boostDays, [1, 7, 30])) jsonError('Invalid boost duration. Choose 1, 7, or 30 days.');
 if (!$paymentId || !$orderId || !$signature) jsonError('Payment details are incomplete.');
 
-// Server-side price table (tamper-proof)
-$pricingTable = [1 => 29, 7 => 149, 30 => 399];
-$expectedAmount = $pricingTable[$boostDays];
-
 $db = getDB();
+
+// Server-side price table (reads admin featured_prices if configured, else defaults)
+$pricingTable = [1 => 29, 7 => 149, 30 => 399];
+try {
+    $fpRaw = $db->query("SELECT setting_value FROM system_settings WHERE setting_key = 'featured_prices'")->fetchColumn();
+    if ($fpRaw) {
+        $fp = json_decode($fpRaw, true);
+        if (is_array($fp)) {
+            if (!empty($fp['feat1d']) && (float)$fp['feat1d'] > 0)   $pricingTable[1]  = (float)$fp['feat1d'];
+            if (!empty($fp['feat7d']) && (float)$fp['feat7d'] > 0)   $pricingTable[7]  = (float)$fp['feat7d'];
+            if (!empty($fp['feat30d']) && (float)$fp['feat30d'] > 0) $pricingTable[30] = (float)$fp['feat30d'];
+        }
+    }
+} catch (\Throwable $e) {}
+$expectedAmount = $pricingTable[$boostDays];
 
 // ── 1. Fetch the listing ──────────────────────────────────────────
 $stmt = $db->prepare(

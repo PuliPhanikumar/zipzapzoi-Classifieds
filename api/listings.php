@@ -418,12 +418,13 @@ function createListing(): void {
     $quota = $qStmt->fetch();
 
     if (!$quota) {
-        // Brand-new user: give them 3 free starter ads (no expiry)
+        // Brand-new user: give them 6 free starter ads (30 days)
+        $initExp = date('Y-m-d H:i:s', strtotime('+30 days'));
         $db->prepare(
-            'INSERT INTO user_quotas (user_id, ads_remaining, total_granted, plan_id, expires_at, monthly_free_granted)
-             VALUES (?, 3, 3, "free", NULL, NULL)
+            'INSERT INTO user_quotas (user_id, ads_remaining, total_granted, plan_id, plan_name, expires_at, monthly_free_granted)
+             VALUES (?, 6, 6, "new_user_free", "New User Free", ?, NULL)
              ON DUPLICATE KEY UPDATE user_id = user_id'
-        )->execute([$uid]);
+        )->execute([$uid, $initExp]);
         $qStmt->execute([$uid]);
         $quota = $qStmt->fetch();
     }
@@ -431,13 +432,19 @@ function createListing(): void {
     // Monthly free ad grant: 1 free ad per calendar month per account
     $thisMonth = date('Y-m');
     if ($quota && ($quota['monthly_free_granted'] ?? '') !== $thisMonth) {
+        $nextMonthExp = date('Y-m-d H:i:s', strtotime('+30 days'));
         $db->prepare(
             'UPDATE user_quotas
              SET ads_remaining = ads_remaining + 1,
-                 monthly_free_granted = ?
+                 total_granted = total_granted + 1,
+                 monthly_free_granted = ?,
+                 expires_at = GREATEST(IFNULL(expires_at, "2000-01-01"), ?)
              WHERE user_id = ?'
-        )->execute([$thisMonth, $uid]);
+        )->execute([$thisMonth, $nextMonthExp, $uid]);
         $quota['ads_remaining'] = ($quota['ads_remaining'] ?? 0) + 1;
+        if (empty($quota['expires_at']) || strtotime($quota['expires_at']) < strtotime($nextMonthExp)) {
+            $quota['expires_at'] = $nextMonthExp;
+        }
     }
 
     if (!$quota) {

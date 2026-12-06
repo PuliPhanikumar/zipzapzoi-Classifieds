@@ -65,18 +65,22 @@ if ($action === 'plan') {
     )->execute([$user['id'], $plan_id, $plan_name, $amount, $payment_id, $order_id]);
 
     // Grant quota via user_quotas table (correct table — NOT users.quota column)
-    if ($ads > 0) {
+    if ($ads > 0 && $plan_id !== 'renewal') {
         $expires = date('Y-m-d H:i:s', strtotime("+{$days} days"));
+        $leadCreditsMap = ['starter' => 2, 'growth' => 5, 'business' => 15, 'pro' => 9999];
+        $leadCredits = (int)($leadCreditsMap[$plan_id] ?? 0);
+        try { $db->exec("ALTER TABLE user_quotas ADD COLUMN lead_credits INT NOT NULL DEFAULT 0"); } catch (\Throwable $e) {}
         $db->prepare(
-            'INSERT INTO user_quotas (user_id, ads_remaining, total_granted, plan_id, plan_name, expires_at)
-             VALUES (?, ?, ?, ?, ?, ?)
+            'INSERT INTO user_quotas (user_id, ads_remaining, total_granted, plan_id, plan_name, expires_at, lead_credits)
+             VALUES (?, ?, ?, ?, ?, ?, ?)
              ON DUPLICATE KEY UPDATE
                ads_remaining = ads_remaining + VALUES(ads_remaining),
                total_granted = total_granted + VALUES(total_granted),
-               plan_id    = VALUES(plan_id),
-               plan_name  = VALUES(plan_name),
-               expires_at = GREATEST(IFNULL(expires_at, "2000-01-01"), VALUES(expires_at))'
-        )->execute([$user['id'], $ads, $ads, $plan_id, $plan_name, $expires]);
+               plan_id       = VALUES(plan_id),
+               plan_name     = VALUES(plan_name),
+               lead_credits  = CASE WHEN VALUES(plan_id) = \'pro\' THEN 9999 ELSE lead_credits + VALUES(lead_credits) END,
+               expires_at    = GREATEST(IFNULL(expires_at, "2000-01-01"), VALUES(expires_at))'
+        )->execute([$user['id'], $ads, $ads, $plan_id, $plan_name, $expires, $leadCredits]);
     }
 
     if (!empty($user['fcm_token'])) {

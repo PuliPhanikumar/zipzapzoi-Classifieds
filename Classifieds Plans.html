@@ -271,13 +271,13 @@
                 <span>Plan Price</span>
                 <span class="font-bold text-gray-900 dark:text-white" id="sumBasePrice">₹0</span>
               </div>
-              <div class="flex justify-between text-gray-600 dark:text-gray-300">
-                <span>GST (18%)</span>
-                <span class="font-bold text-gray-900 dark:text-white" id="sumGst">₹0</span>
-              </div>
               <div id="sumDiscountRow" class="flex justify-between text-pink-500 hidden">
                 <span>Promo Discount</span>
                 <span class="font-bold" id="sumDiscount">-₹0</span>
+              </div>
+              <div class="flex justify-between text-gray-600 dark:text-gray-300">
+                <span>Included GST (18%)</span>
+                <span class="font-bold text-gray-900 dark:text-white" id="sumGst">₹0</span>
               </div>
             </div>
 
@@ -476,6 +476,7 @@
   <script src="js/utils.js"></script>
   <script>
     // ─── State ───────────────────────────
+    let loadedPlans = [];
     let selectedPlan = null;
     let pendingListing = null;
     let baseFee = 0;
@@ -500,19 +501,17 @@
 
       // Show user quota widget
       try {
-        const res = await (window.ZZZ && window.ZZZ.api ? window.ZZZ.api.fetch('/api/auth.php?action=me') : fetch('/api/auth.php?action=me').then(r=>r.json()));
-        if (res.success && res.data && res.data.user) {
-          const user = res.data.user;
+        const res = await (window.ZZZ && window.ZZZ.api ? window.ZZZ.api.fetch('/api/auth.php?action=me') : fetch('/api/auth.php?action=me', { credentials: 'include' }).then(r=>r.json()));
+        const user = (res && res.success && res.data) ? (res.data.user || res.data) : null;
+        if (user && user.quota) {
           const q = user.quota;
-          if (q) {
-            document.getElementById('quotaWidget').classList.remove('hidden');
-            document.getElementById('qPlanName').textContent = q.plan_name || 'Free';
-            document.getElementById('qRemaining').textContent = q.ads_remaining || 0;
-            const expDate = q.expires_at ? new Date(q.expires_at).toLocaleDateString('en-IN', {day:'numeric',month:'short',year:'numeric'}) : '—';
-            document.getElementById('qExpiry').textContent = 'Valid till ' + expDate;
-            const pct = Math.round(((q.ads_remaining||0) / Math.max(q.total_granted||1, 1)) * 100);
-            setTimeout(() => { document.getElementById('qBar').style.width = Math.min(100, Math.max(0, pct)) + '%'; }, 300);
-          }
+          document.getElementById('quotaWidget').classList.remove('hidden');
+          document.getElementById('qPlanName').textContent = q.plan_name || 'Free';
+          document.getElementById('qRemaining').textContent = q.ads_remaining || 0;
+          const expDate = q.expires_at ? new Date(q.expires_at).toLocaleDateString('en-IN', {day:'numeric',month:'short',year:'numeric'}) : '—';
+          document.getElementById('qExpiry').textContent = 'Valid till ' + expDate;
+          const pct = Math.round(((q.ads_remaining||0) / Math.max(q.total_granted||1, 1)) * 100);
+          setTimeout(() => { document.getElementById('qBar').style.width = Math.min(100, Math.max(0, pct)) + '%'; }, 300);
         }
       } catch(e) {
         console.error('Error fetching quota', e);
@@ -540,15 +539,30 @@
         }
       } catch(e) { /* non-critical, keep default prices */ }
 
+      loadedPlans = plans;
       const monthlyGrid = document.getElementById('monthlyPlansGrid');
       const businessGrid = document.getElementById('businessPlansGrid');
+      monthlyGrid.innerHTML = '';
+      businessGrid.innerHTML = '';
 
+      const renderedIds = new Set();
       plans.filter(p => MONTHLY_PLAN_IDS.includes(p.id)).forEach(plan => {
+        renderedIds.add(plan.id);
         monthlyGrid.appendChild(buildPlanCard(plan, false));
       });
 
       plans.filter(p => BUSINESS_PLAN_IDS.includes(p.id)).forEach(plan => {
+        renderedIds.add(plan.id);
         businessGrid.appendChild(buildPlanCard(plan, plan.id === 'growth'));
+      });
+
+      // Render any custom plans added from Admin Console
+      plans.filter(p => !renderedIds.has(p.id) && p.id !== 'new_user_free').forEach(plan => {
+        if ((plan.ads || 0) <= 1) {
+          monthlyGrid.appendChild(buildPlanCard(plan, false));
+        } else {
+          businessGrid.appendChild(buildPlanCard(plan, false));
+        }
       });
     }
 
@@ -591,8 +605,8 @@
           </div>
         </div>
         <button class="select-btn w-full py-3 rounded-xl border-2 border-gray-200 dark:border-gray-700 font-bold text-gray-700 dark:text-gray-300 hover:border-primary hover:text-primary transition-all text-sm"
-          onclick="selectPlan('${plan.id}')">
-          ${plan.price === 0 ? 'Get Free' : 'Select Plan'}
+          onclick="${plan.id === 'renewal' ? "window.location.href='Seller Dashboard.html'" : `selectPlan('${plan.id}')`}">
+          ${plan.id === 'renewal' ? 'Renew in Dashboard →' : (plan.price === 0 ? 'Get Free' : 'Select Plan')}
         </button>
       `;
       return div;
@@ -600,7 +614,11 @@
 
     // ─── Plan Selection ──────────────────
     function selectPlan(planId) {
-      selectedPlan = window.ZZZ.Plans.getById(planId);
+      if (planId === 'renewal') {
+        window.location.href = 'Seller Dashboard.html';
+        return;
+      }
+      selectedPlan = loadedPlans.find(p => p.id === planId) || (window.ZZZ && window.ZZZ.Plans ? window.ZZZ.Plans.getById(planId) : null);
       if (!selectedPlan) return;
 
       // Remove highlight from all cards
@@ -655,18 +673,18 @@
       }
     }
 
-    // ─── Price Calculation ───────────────
+    // ─── Price Calculation (GST-Inclusive, matches Payment.html & APK) ───
     function updatePrices() {
       const discountAmt = parseFloat(((baseFee * currentDiscount) / 100).toFixed(2));
-      const afterDiscount = parseFloat((baseFee - discountAmt).toFixed(2));
-      const gst = parseFloat((afterDiscount * 0.18).toFixed(2));
-      const total = parseFloat((afterDiscount + gst).toFixed(2));
+      const total = Math.max(0, parseFloat((baseFee - discountAmt).toFixed(2)));
+      const baseExcl = total > 0 ? parseFloat((total / 1.18).toFixed(2)) : 0;
+      const gst = total > 0 ? parseFloat((total - baseExcl).toFixed(2)) : 0;
 
       document.getElementById('sumBasePrice').textContent = '₹' + baseFee;
-      document.getElementById('sumGst').textContent = baseFee === 0 ? '₹0' : '₹' + gst;
-      document.getElementById('sumTotal').textContent = baseFee === 0 ? 'FREE' : '₹' + total;
+      document.getElementById('sumGst').textContent = total === 0 ? '₹0' : '₹' + gst;
+      document.getElementById('sumTotal').textContent = total === 0 ? 'FREE' : '₹' + total;
 
-      if (currentDiscount > 0) {
+      if (currentDiscount > 0 && discountAmt > 0) {
         document.getElementById('sumDiscountRow').classList.remove('hidden');
         document.getElementById('sumDiscount').textContent = '-₹' + discountAmt;
       } else {
@@ -679,7 +697,7 @@
         payText.textContent = 'Select a Plan to Pay';
         payBtn.disabled = true;
         payBtn.classList.add('opacity-60', 'cursor-not-allowed');
-      } else if (baseFee === 0) {
+      } else if (total === 0) {
         payText.textContent = 'Activate Free Plan →';
         payBtn.disabled = false;
         payBtn.classList.remove('opacity-60', 'cursor-not-allowed');
@@ -744,11 +762,11 @@
         return;
       }
 
-      // Calculate final amount
+      // Calculate final amount (must match updatePrices() exactly)
       const discount = currentDiscount || 0;
       const originalPrice = selectedPlan.price;
-      const discountAmount = Math.round(originalPrice * discount / 100);
-      const finalAmount = originalPrice - discountAmount;
+      const discountAmount = parseFloat(((originalPrice * discount) / 100).toFixed(2));
+      const finalAmount = Math.max(0, parseFloat((originalPrice - discountAmount).toFixed(2)));
       
       // --- 100% Promo Code Bypass ---
       if (finalAmount <= 0) {
@@ -805,11 +823,20 @@
       let rzpOrderId = '';
       let rzpKey = '';
       try {
+        const token = localStorage.getItem('zipzapzoi_token') || localStorage.getItem('zzz_token') || sessionStorage.getItem('zipzapzoi_token');
         const orderRes = await fetch('/api/create_order.php', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', ...(token ? { 'Authorization': 'Bearer ' + token } : {}) },
           credentials: 'include',
-          body: JSON.stringify({ amount: amountInPaise, currency: _rzpCurrency })
+          body: JSON.stringify({
+            amount: amountInPaise,
+            currency: _rzpCurrency,
+            action: 'plan',
+            plan_id: selectedPlan.id,
+            plan_name: selectedPlan.name,
+            ads: selectedPlan.ads,
+            days: selectedPlan.days
+          })
         });
         const orderData = await orderRes.json();
         if (orderData.success && orderData.data && orderData.data.order_id) {
@@ -925,18 +952,23 @@
             razorpay_payment_id: response.razorpay_payment_id || '',
             razorpay_order_id:   response.razorpay_order_id   || '',
             razorpay_signature:  response.razorpay_signature  || '',
-            payment_method:      pCode ? 'promo_code' : 'razorpay',
+            payment_method:      'razorpay',
             promo_code:          pCode
           })
         });
         const txnData = await txnRes.json();
         if (!txnData.success) {
           console.error('[ZZZ] Transaction record FAILED:', txnData.error, '| PayID:', response.razorpay_payment_id, '| Plan:', selectedPlan.id);
-        } else {
-          console.log('[ZZZ] Transaction recorded OK:', txnData.data);
+          showToast(txnData.error || 'Payment verification failed. Contact support with ID: ' + response.razorpay_payment_id, 'error');
+          if (btn) { btn.disabled = false; btn.innerHTML = 'Pay Securely'; }
+          return;
         }
+        console.log('[ZZZ] Transaction recorded OK:', txnData.data);
       } catch (e) {
         console.error('[ZZZ] Transaction record network error:', e);
+        showToast('Network error verifying payment. Contact support with ID: ' + response.razorpay_payment_id, 'error');
+        if (btn) { btn.disabled = false; btn.innerHTML = 'Pay Securely'; }
+        return;
       }
 
       if (pendingListing) {

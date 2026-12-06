@@ -501,28 +501,38 @@
     let paymentMethod = 'UPI';
     let selectedBank = '';
 
-    function loadPlan() {
+    async function loadPlan() {
       if (params.get('view') === 'history' || params.get('success') === '1') {
         return; // No need to load plan if viewing history or success
       }
       
-      if (!planId || !window.ZZZ || !window.ZZZ.Plans) {
+      if (!planId) {
+        window.location.href = 'Classifieds Plans.html';
+        return;
+      }
+      try {
+        const cfgRes = await fetch('/api/schema.php').then(r => r.json());
+        if (cfgRes.success && cfgRes.data && Array.isArray(cfgRes.data.plan_config)) {
+          selectedPlan = cfgRes.data.plan_config.find(p => p.id === planId) || null;
+        }
+      } catch(e) {}
+      if (false) {
          window.location.href = 'Classifieds Plans.html';
          return;
       }
       
-      selectedPlan = window.ZZZ.Plans.getById(planId);
-      if (!selectedPlan) {
+      if (!selectedPlan && window.ZZZ && window.ZZZ.Plans) selectedPlan = window.ZZZ.Plans.getById(planId);
+      if (!selectedPlan || selectedPlan.id === 'renewal') {
          window.location.href = 'Classifieds Plans.html';
          return;
       }
 
       baseFee = selectedPlan.price || 0;
-      discountAmt = Math.round((baseFee * discountPct) / 100);
-      const afterDiscount = baseFee - discountAmt;
+      discountAmt = parseFloat(((baseFee * discountPct) / 100).toFixed(2));
+      const afterDiscount = Math.max(0, parseFloat((baseFee - discountAmt).toFixed(2)));
       totalAmt = afterDiscount;
-      const baseFeeExcl = Math.round(totalAmt / 1.18);
-      gstAmt = baseFee > 0 ? (totalAmt - baseFeeExcl) : 0;
+      const baseFeeExcl = totalAmt > 0 ? parseFloat((totalAmt / 1.18).toFixed(2)) : 0;
+      gstAmt = totalAmt > 0 ? parseFloat((totalAmt - baseFeeExcl).toFixed(2)) : 0;
       // totalAmt already calculated
 
       // Show payment form now that plan is verified
@@ -639,7 +649,7 @@
     ];
 
     async function initiatePayment() {
-      if (!selectedPlan) { showToast('No plan selected. Go back and choose a plan.', 'error'); return; }
+      if (!selectedPlan || selectedPlan.id === 'renewal') { showToast('No plan selected. Go back and choose a plan.', 'error'); return; }
 
       // Determine selected method for prefill (Razorpay shows all anyway)
       const activeTab = document.querySelector('.tab-btn.active').textContent.trim().toLowerCase();
@@ -714,7 +724,15 @@
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           credentials: 'include',
-          body: JSON.stringify({ amount: amountInPaise, currency: 'INR' })
+          body: JSON.stringify({
+            amount: amountInPaise,
+            currency: 'INR',
+            action: 'plan',
+            plan_id: planId,
+            plan_name: selectedPlan.name || planId,
+            ads: selectedPlan.ads || 0,
+            days: selectedPlan.days || 30
+          })
         });
         const orderData = await orderRes.json();
         if (orderData.success && orderData.data && orderData.data.order_id) {
@@ -803,7 +821,9 @@
             days:                selectedPlan.days,
             razorpay_payment_id: razorpayResponse.razorpay_payment_id || '',
             razorpay_order_id:   razorpayResponse.razorpay_order_id   || '',
-            razorpay_signature:  razorpayResponse.razorpay_signature   || ''
+            razorpay_signature:  razorpayResponse.razorpay_signature   || '',
+            payment_method:      totalAmt <= 0 && promoCodeStr ? 'promo_code' : 'razorpay',
+            promo_code:          promoCodeStr || ''
           })
         });
       } catch(e) {

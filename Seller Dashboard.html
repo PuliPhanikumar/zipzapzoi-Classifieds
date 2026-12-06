@@ -1566,10 +1566,10 @@
           btn.className = 'flex flex-col items-center p-4 rounded-2xl border-2 border-gray-200 dark:border-gray-700 cursor-pointer hover:border-yellow-300 transition-all';
         }
       });
-      const price = BOOST_PRICES[days];
-      const gst = Math.round(price * 0.18);
-      const total = price + gst;
-      document.getElementById('boostPriceSummary').textContent = `₹${price} + ₹${gst} GST = ₹${total} total`;
+      const total = BOOST_PRICES[days];
+      const baseExcl = Math.round(total / 1.18);
+      const gst = total - baseExcl;
+      document.getElementById('boostPriceSummary').textContent = `₹${total} total (incl. ₹${gst} GST)`;
       document.getElementById('boostPayBtn').textContent = `⚡ Boost for ₹${total}`;
     }
     window.selectBoostDuration = selectBoostDuration;
@@ -1579,10 +1579,8 @@
       const user = JSON.parse(localStorage.getItem('zzz_user') || 'null');
       if (!user) { showToast('Please log in first.', 'error'); return; }
 
-      const basePrice = BOOST_PRICES[_boostDays];
-      const gst       = Math.round(basePrice * 0.18);
-      const totalAmount = basePrice + gst;
-      const amountPaise = totalAmount * 100;
+      const totalAmount = BOOST_PRICES[_boostDays];
+      const amountPaise = Math.round(totalAmount * 100);
 
       if (typeof Razorpay === 'undefined') {
         showToast('Payment system loading… Please try again.', 'error');
@@ -1601,7 +1599,14 @@
           method: 'POST',
           headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
           credentials: 'include',
-          body: JSON.stringify({ amount: amountPaise, currency: 'INR' })
+          body: JSON.stringify({
+            amount: amountPaise,
+            currency: 'INR',
+            action: 'boost',
+            listing_id: _boostListingId,
+            days: _boostDays,
+            plan_name: `${_boostDays}-Day Featured Boost`
+          })
         });
         const orderData = await orderRes.json();
         if (orderData.success && orderData.data && orderData.data.order_id) {
@@ -1623,7 +1628,7 @@
         currency: 'INR',
         order_id: rzpOrderId,
         name: 'ZipZapZoi — Ad Boost',
-        description: `${_boostDays}-Day Featured Boost · ₹${basePrice}`,
+        description: `${_boostDays}-Day Featured Boost · ₹${totalAmount}`,
         prefill: { name: user.name || '', email: user.email || '', contact: user.phone || '' },
         notes: {
           action:     'boost',
@@ -1768,7 +1773,14 @@
           method: 'POST',
           headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
           credentials: 'include',
-          body: JSON.stringify({ amount: RENEWAL_PAISE, currency: 'INR' })
+          body: JSON.stringify({
+            amount: RENEWAL_PAISE,
+            currency: 'INR',
+            action: 'renewal',
+            listing_id: _renewListingId,
+            days: 30,
+            plan_name: 'Ad Renewal'
+          })
         });
         const orderData = await orderRes.json();
         if (orderData.success && orderData.data && orderData.data.order_id) {

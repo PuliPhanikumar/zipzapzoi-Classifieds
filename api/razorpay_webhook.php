@@ -87,19 +87,23 @@ if ($event['event'] === 'payment.captured') {
     error_log("[ZZZ Webhook] Transaction recorded. User:$userId Action:$action Payment:$paymentId Amount:$amount");
 
     // ── Grant quota for plan purchases ───────────────────────────────
-    if ($action === 'plan' && $ads > 0) {
+    if ($action === 'plan' && $ads > 0 && $planId !== 'renewal') {
         $expires = date('Y-m-d H:i:s', strtotime("+{$days} days"));
+        $leadCreditsMap = ['starter' => 2, 'growth' => 5, 'business' => 15, 'pro' => 9999];
+        $leadCredits = (int)($leadCreditsMap[$planId] ?? 0);
+        try { $db->exec("ALTER TABLE user_quotas ADD COLUMN lead_credits INT NOT NULL DEFAULT 0"); } catch (\Throwable $e) {}
         $db->prepare(
-            'INSERT INTO user_quotas (user_id, ads_remaining, total_granted, plan_id, plan_name, expires_at)
-             VALUES (?, ?, ?, ?, ?, ?)
+            'INSERT INTO user_quotas (user_id, ads_remaining, total_granted, plan_id, plan_name, expires_at, lead_credits)
+             VALUES (?, ?, ?, ?, ?, ?, ?)
              ON DUPLICATE KEY UPDATE
                ads_remaining = ads_remaining + VALUES(ads_remaining),
                total_granted = total_granted + VALUES(total_granted),
-               plan_id    = VALUES(plan_id),
-               plan_name  = VALUES(plan_name),
-               expires_at = GREATEST(IFNULL(expires_at, "2000-01-01"), VALUES(expires_at))'
-        )->execute([$userId, $ads, $ads, $planId, $planName, $expires]);
-        error_log("[ZZZ Webhook] Quota granted. User:$userId Ads:$ads Expires:$expires");
+               plan_id       = VALUES(plan_id),
+               plan_name     = VALUES(plan_name),
+               lead_credits  = CASE WHEN VALUES(plan_id) = \'pro\' THEN 9999 ELSE lead_credits + VALUES(lead_credits) END,
+               expires_at    = GREATEST(IFNULL(expires_at, "2000-01-01"), VALUES(expires_at))'
+        )->execute([$userId, $ads, $ads, $planId, $planName, $expires, $leadCredits]);
+        error_log("[ZZZ Webhook] Quota granted. User:$userId Ads:$ads LeadCredits:$leadCredits Expires:$expires");
     }
 
     // ── Activate boost for boost purchases ───────────────────────────
